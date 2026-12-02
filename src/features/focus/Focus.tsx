@@ -4,7 +4,8 @@ import { Icon } from '../../design/Icon';
 import { useUI } from '../../store/ui';
 import { Ring } from '../timer/Ring';
 import { progress } from '../timer/engine';
-import { primaryTimer, startPomodoro } from '../timer/controls';
+import { dismissTimer, primaryTimer, startPomodoro, togglePause } from '../timer/controls';
+import { Presets } from '../timer/Presets';
 import { stepTone, timeText, TimerControls } from '../timer/TimerPanel';
 
 /** Screen Wake Lock, re-acquired when the tab becomes visible again. */
@@ -39,41 +40,167 @@ function useWakeLock(enabled: boolean) {
   return active;
 }
 
+function useViewportWidth() {
+  const [w, setW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const h = () => setW(window.innerWidth);
+    window.addEventListener('resize', h);
+    return () => window.removeEventListener('resize', h);
+  }, []);
+  return w;
+}
+
+const SIDE_KEY = 'tempo.focusSide';
+const readSide = () => {
+  try {
+    return localStorage.getItem(SIDE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
+
+/** A compact ring card for the other running timers; click to bring it to the center. */
+function OrbitTimer({ t, now, index, onFocus }: { t: Timer; now: number; index: number; onFocus: () => void }) {
+  const done = t.state === 'done';
+  return (
+    <li className={`orbit orbit--${t.state}`}>
+      <button className="orbit__main" onClick={onFocus} aria-label={`${t.label}(${timeText(t, now)})を中央に表示`} title={index < 9 ? `中央に表示 (${index + 1})` : '中央に表示'}>
+        <Ring value={t.type === 'stopwatch' ? 0 : progress(t, now)} tone={stepTone(t)} size={76} stroke={5}>
+          <span className="orbit__time tnum">{timeText(t, now).replace(/\.\d$/, '')}</span>
+        </Ring>
+        <span className="orbit__label">{t.label}</span>
+      </button>
+      <div className="orbit__tools">
+        {done ? (
+          <button className="btn btn--ghost btn--icon btn--tiny" onClick={() => dismissTimer(t.id)} aria-label={`${t.label} を閉じる`}>
+            <Icon name="close" size={12} />
+          </button>
+        ) : (
+          <button className="btn btn--ghost btn--icon btn--tiny" onClick={() => togglePause(t)} aria-label={t.state === 'running' ? `${t.label} を一時停止` : `${t.label} を再開`}>
+            <Icon name={t.state === 'running' ? 'pause' : 'play'} size={12} />
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
 export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
   const focusId = useUI((s) => s.focusTimerId);
+  const setFocusTimer = useUI((s) => s.setFocusTimer);
   const setView = useUI((s) => s.setView);
   const [keepAwake, setKeepAwake] = useState(false);
+  const [sideOpen, setSideOpen] = useState(readSide);
   const awake = useWakeLock(keepAwake);
+  const vw = useViewportWidth();
   const t = primaryTimer(timers, focusId);
+  const others = timers.filter((x) => x.id !== t?.id);
   const supported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
 
+  const toggleSide = () => {
+    setSideOpen((v) => {
+      try {
+        localStorage.setItem(SIDE_KEY, v ? '0' : '1');
+      } catch {
+        /* per-viewer convenience only */
+      }
+      return !v;
+    });
+  };
+
+  // ←/→ cycle the centered timer, 1–9 pick one of the others.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const el = document.activeElement as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (useUI.getState().paletteOpen || useUI.getState().settingsOpen) return;
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && timers.length > 1) {
+        e.preventDefault();
+        const i = Math.max(0, timers.findIndex((x) => x.id === t?.id));
+        const next = timers[(i + (e.key === 'ArrowRight' ? 1 : -1) + timers.length) % timers.length];
+        setFocusTimer(next.id);
+      } else if (/^[1-9]$/.test(e.key)) {
+        const pick = others[Number(e.key) - 1];
+        if (pick) {
+          e.preventDefault();
+          setFocusTimer(pick.id);
+        }
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [timers, others, t?.id, setFocusTimer]);
+
+  const wide = vw >= 1000;
+  const ringSize = Math.max(200, Math.min(others.length ? 300 : 360, vw - (wide && sideOpen ? 420 : 48)));
+
   return (
-    <main className="focus" aria-label="Focusモード">
-      <button className="btn btn--ghost focus__back" onClick={() => setView('today')}>
-        <Icon name="chevL" /> Today に戻る <kbd>Esc</kbd>
-      </button>
-      {t ? (
-        <div className="focus__center">
-          <Ring value={t.type === 'stopwatch' ? 0 : progress(t, now)} tone={stepTone(t)} size={Math.min(360, window.innerWidth - 48)} stroke={14}>
-            <div className="focus__time tnum">{timeText(t, now)}</div>
-            <div className="focus__step">{t.steps[t.stepIndex]?.label ?? (t.state === 'done' ? '終了' : '')}</div>
-          </Ring>
-          <h1 className="focus__label">{t.label}</h1>
-          <TimerControls t={t} size="lg" />
-        </div>
-      ) : (
-        <div className="focus__center">
-          <p className="muted">集中するタイマーがありません。</p>
-          <button className="btn btn--primary" onClick={() => startPomodoro()}>
-            🍅 ポモドーロを開始
+    <main className={`focus ${sideOpen ? 'focus--side' : ''}`} aria-label="Focusモード">
+      <div className="focus__main">
+        <div className="focus__bar">
+          <button className="btn btn--ghost" onClick={() => setView('today')}>
+            <Icon name="chevL" /> Today に戻る <kbd>Esc</kbd>
+          </button>
+          <button className={`btn btn--ghost ${sideOpen ? 'is-on' : ''}`} onClick={toggleSide} aria-pressed={sideOpen} aria-controls="focus-side">
+            <Icon name="bookmark" size={16} /> 保存したタイマー
           </button>
         </div>
-      )}
-      {supported && (
-        <label className="focus__wake small">
-          <input type="checkbox" checked={keepAwake} onChange={(e) => setKeepAwake(e.target.checked)} />
-          画面をスリープさせない{keepAwake && (awake ? '(有効)' : '(取得できませんでした)')}
-        </label>
+
+        {t ? (
+          <div className="focus__center">
+            <Ring value={t.type === 'stopwatch' ? 0 : progress(t, now)} tone={stepTone(t)} size={ringSize} stroke={14}>
+              <div className="focus__time tnum">{timeText(t, now)}</div>
+              <div className="focus__step">{t.steps[t.stepIndex]?.label ?? (t.state === 'done' ? '終了' : '')}</div>
+            </Ring>
+            <h1 className="focus__label">{t.label}</h1>
+            <TimerControls t={t} size="lg" />
+          </div>
+        ) : (
+          <div className="focus__center">
+            <p className="muted">集中するタイマーがありません。</p>
+            <button className="btn btn--primary" onClick={() => startPomodoro()}>
+              🍅 ポモドーロを開始
+            </button>
+            {!sideOpen && (
+              <button className="btn btn--ghost" onClick={toggleSide}>
+                <Icon name="bookmark" size={16} /> 保存したタイマーから選ぶ
+              </button>
+            )}
+          </div>
+        )}
+
+        {others.length > 0 && (
+          <section className="focus__others" aria-label="ほかのタイマー">
+            <h2 className="focus__others-title">
+              ほかのタイマー <span className="count">{others.length}</span>
+              {timers.length > 1 && (
+                <span className="muted small">
+                  <kbd>←</kbd>
+                  <kbd>→</kbd> 切替
+                </span>
+              )}
+            </h2>
+            <ul className="orbits">
+              {others.map((x, i) => (
+                <OrbitTimer key={x.id} t={x} now={now} index={i} onFocus={() => setFocusTimer(x.id)} />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {supported && (
+          <label className="focus__wake small">
+            <input type="checkbox" checked={keepAwake} onChange={(e) => setKeepAwake(e.target.checked)} />
+            画面をスリープさせない{keepAwake && (awake ? '(有効)' : '(取得できませんでした)')}
+          </label>
+        )}
+      </div>
+
+      {sideOpen && (
+        <aside id="focus-side" className="focus__side glass" aria-label="保存したタイマー">
+          <Presets />
+        </aside>
       )}
     </main>
   );

@@ -964,23 +964,131 @@ kbd {
 /* ---------- focus ---------- */
 .focus {
   flex: 1;
-  position: relative;
+  min-height: 0;
   display: grid;
-  place-items: center;
-  padding: var(--sp-6) var(--sp-4);
-  background: radial-gradient(ellipse at 50% 35%, var(--accent-soft), transparent 65%);
+  grid-template-columns: minmax(0, 1fr);
+  background: radial-gradient(ellipse at 50% 30%, var(--accent-soft), transparent 60%);
 }
-.focus__back {
-  position: absolute;
-  top: var(--sp-4);
-  left: var(--sp-4);
+.focus--side {
+  grid-template-columns: minmax(0, 1fr) 360px;
 }
-.focus__center {
+.focus__main {
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--sp-5);
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+}
+.focus__bar {
+  align-self: stretch;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.focus__center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-5);
   text-align: center;
+}
+.focus__side {
+  margin: var(--sp-3) var(--sp-3) var(--sp-3) 0;
+  border-radius: var(--radius-lg);
+  overflow-y: auto;
+  min-height: 0;
+  animation: slide-in var(--dur-slow) var(--ease);
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+/* The shared Presets card sits flush inside the glass panel. */
+.focus__side .card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.focus__side .preset-bar {
+  background: transparent;
+}
+.focus__others {
+  width: min(760px, 100%);
+}
+.focus__others-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: var(--sp-2);
+}
+.focus__others-title .muted {
+  margin-left: auto;
+  font-weight: 400;
+}
+.orbits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 112px);
+  justify-content: center;
+  gap: var(--sp-2);
+}
+.orbit {
+  position: relative;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--border);
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur), border-color var(--dur);
+}
+.orbit:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+  border-color: var(--border-strong);
+}
+.orbit--done {
+  opacity: 0.6;
+}
+.orbit--paused .ring__bar {
+  opacity: 0.5;
+}
+.orbit__main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: var(--sp-3) var(--sp-2) var(--sp-2);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.orbit__time {
+  font-size: 15px;
+  font-weight: 600;
+}
+.orbit__label {
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.orbit__tools {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
 .focus__time {
   font-size: clamp(44px, 12vw, var(--fs-hero));
@@ -995,8 +1103,6 @@ kbd {
   font-weight: 600;
 }
 .focus__wake {
-  position: absolute;
-  bottom: var(--sp-4);
   display: flex;
   gap: 6px;
   align-items: center;
@@ -1242,5 +1348,22 @@ kbd {
   }
   .grid4 {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+/* Narrow screens: the saved-timers panel drops below the focus area. */
+@media (max-width: 999px) {
+  .focus,
+  .focus--side {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+  }
+  .focus__main {
+    overflow: visible;
+    min-height: auto;
+  }
+  .focus__side {
+    margin: 0 16px 16px;
+    overflow: visible;
   }
 }
