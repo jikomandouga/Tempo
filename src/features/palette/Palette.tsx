@@ -27,7 +27,9 @@ export function Palette() {
 
 function PaletteDialog({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
-  const [idx, setIdx] = useState(0);
+  // Track the highlighted command by id, not index: the list can change underneath
+  // (saved timers load asynchronously), and the highlight must stay on the same command.
+  const [activeId, setActiveId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
   const ui = useUI();
@@ -85,8 +87,9 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       keywords: `preset 保存 セット ${p.items.map(specTitle).join(' ')}`,
       run: () => C.startPreset(p),
     }));
+    // Saved timers go after the built-in commands: they load asynchronously, and prepending
+    // them would change what Enter runs right after opening the palette.
     const statics: Command[] = [
-      ...saved,
       { id: 'pomo', label: 'ポモドーロを開始', keywords: 'pomodoro タイマー 集中', run: () => C.startPomodoro() },
       { id: 'sw', label: 'ストップウォッチを開始', keywords: 'stopwatch 計測', run: () => C.startStopwatch() },
       ...[5, 15, 25, 50].map((m) => ({ id: `cd${m}`, label: `${m}分タイマーを開始`, keywords: 'countdown タイマー', run: () => C.startCountdown('', m) })),
@@ -107,6 +110,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         run: () => updateSettings({ density: settings.density === 'normal' ? 'compact' : 'normal' }),
       },
       { id: 'settings', label: '設定を開く', keywords: 'settings 設定', run: () => ui.setSettings(true) },
+      ...saved,
     ];
     const needle = q.trim().toLowerCase();
     const matched = needle ? statics.filter((c) => (c.label + ' ' + (c.keywords ?? '')).toLowerCase().includes(needle)) : statics;
@@ -115,7 +119,13 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     return creating ? [...list, ...matched] : [...matched, ...list];
   }, [parsed, q, ui, settings, presets]);
 
-  useEffect(() => setIdx(0), [q]);
+  useEffect(() => setActiveId(null), [q]);
+  const found = commands.findIndex((c) => c.id === activeId);
+  const idx = found === -1 ? 0 : found;
+  const move = (d: number) => {
+    const next = commands[Math.min(commands.length - 1, Math.max(0, idx + d))];
+    if (next) setActiveId(next.id);
+  };
 
   const run = async (c?: Command) => {
     if (!c) return;
@@ -140,10 +150,10 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
             if (e.nativeEvent.isComposing) return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
-              setIdx((i) => Math.min(commands.length - 1, i + 1));
+              move(1);
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
-              setIdx((i) => Math.max(0, i - 1));
+              move(-1);
             } else if (e.key === 'Enter') {
               e.preventDefault();
               void run(commands[idx]);
@@ -165,7 +175,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
               role="option"
               aria-selected={i === idx}
               className={`palette__item ${i === idx ? 'is-active' : ''}`}
-              onPointerMove={() => setIdx(i)}
+              onPointerMove={() => c.id !== activeId && setActiveId(c.id)}
               onClick={() => void run(c)}
             >
               <span>{c.label}</span>

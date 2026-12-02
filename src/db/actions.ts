@@ -165,6 +165,24 @@ export async function createPreset(name: string, items: TimerSpec[]): Promise<Ti
   return preset;
 }
 
+/**
+ * Save unless an equivalent preset exists (same timers, in any order).
+ * Check + insert run in one transaction, so double clicks or other tabs can't create duplicates.
+ */
+export async function createPresetUnique(
+  name: string,
+  items: TimerSpec[],
+  keyOf: (s: TimerSpec) => string,
+): Promise<{ preset: TimerPreset; duplicate: boolean }> {
+  const sig = items.map(keyOf).sort().join('\n');
+  return db.transaction('rw', db.presets, async () => {
+    const all = await db.presets.toArray();
+    const dup = all.find((p) => p.items.length === items.length && p.items.map(keyOf).sort().join('\n') === sig);
+    if (dup) return { preset: dup, duplicate: true };
+    return { preset: await createPreset(name, items), duplicate: false };
+  });
+}
+
 export async function restorePreset(p: TimerPreset) {
   await db.presets.put(p);
 }

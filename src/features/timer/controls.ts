@@ -1,6 +1,5 @@
 /** Timer commands shared by the panel, focus view, palette and timeline. */
-import { addTimers, createPreset, deletePreset, mutateTimer, removeTimer, restorePreset, touchPreset } from '../../db/actions';
-import { db } from '../../db/db';
+import { addTimers, createPresetUnique, deletePreset, mutateTimer, removeTimer, restorePreset, touchPreset } from '../../db/actions';
 import { getSettings } from '../../db/settings';
 import type { Timer, TimerPreset, TimerSpec } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
@@ -34,7 +33,8 @@ export async function startSpecs(specs: TimerSpec[], link: Link = {}): Promise<T
   unlockAudio();
   const { pomodoro } = await getSettings();
   const now = Date.now();
-  const timers = specs.map((s) => E.timerFromSpec(s, now, pomodoro, link));
+  // Same start instant for all; createdAt is offset by 1ms per item only to keep the list order stable.
+  const timers = specs.map((s, i) => ({ ...E.timerFromSpec(s, now, pomodoro, link), createdAt: now + i }));
   await addTimers(timers);
   useUI.getState().setFocusTimer(timers[0].id);
   maybeAskNotify();
@@ -66,7 +66,7 @@ export async function startPresets(ps: TimerPreset[]) {
 
 /** Normalize a spec for saving (timers started from a block can have fractional minutes). */
 function forSaving(s: TimerSpec): TimerSpec {
-  return s.type === 'countdown' ? { ...s, minutes: Math.max(1, Math.round(s.minutes)) } : s;
+  return E.sanitizeSpec(s.type === 'countdown' ? { ...s, minutes: Math.round(s.minutes) } : s);
 }
 
 function defaultName(specs: TimerSpec[]): string {
@@ -82,13 +82,11 @@ function defaultName(specs: TimerSpec[]): string {
 export async function saveSpecs(specs: TimerSpec[], name?: string) {
   const items = specs.map(forSaving);
   if (!items.length) return;
-  const existing = await db.presets.toArray();
-  const dup = existing.find((p) => p.items.length === items.length && p.items.every((s, i) => E.sameSpec(s, items[i])));
-  if (dup) {
-    toast({ message: `「${dup.name}」としてすでに保存されています` });
-    return dup;
+  const { preset: p, duplicate } = await createPresetUnique(name ?? defaultName(items), items, E.specKey);
+  if (duplicate) {
+    toast({ message: `「${p.name}」としてすでに保存されています` });
+    return p;
   }
-  const p = await createPreset(name ?? defaultName(items), items);
   toast({
     message: items.length > 1 ? `${items.length}個のタイマーをセット「${p.name}」として保存しました` : `「${p.name}」を保存しました`,
     tone: 'success',

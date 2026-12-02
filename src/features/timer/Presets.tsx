@@ -16,14 +16,14 @@ function presetSummary(p: TimerPreset): string {
   return p.items.map((s) => `${specTitle(s)} ${specSummary(s)}`).join(' / ');
 }
 
-function RenameInput({ p, onDone }: { p: TimerPreset; onDone: () => void }) {
+function RenameInput({ p, onDone }: { p: TimerPreset; onDone: (via: 'enter' | 'escape' | 'blur') => void }) {
   const [v, setV] = useState(p.name);
   const done = useRef(false);
-  const finish = async (save: boolean) => {
+  const finish = async (via: 'enter' | 'escape' | 'blur') => {
     if (done.current) return;
     done.current = true;
-    if (save) await renamePreset(p.id, v);
-    onDone();
+    if (via !== 'escape') await renamePreset(p.id, v);
+    onDone(via);
   };
   return (
     <input
@@ -33,10 +33,11 @@ function RenameInput({ p, onDone }: { p: TimerPreset; onDone: () => void }) {
       aria-label="保存したタイマーの名前"
       onChange={(e) => setV(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) void finish(true);
-        if (e.key === 'Escape') void finish(false);
+        if (e.nativeEvent.isComposing) return; // Enter/Escape belong to the IME while composing
+        if (e.key === 'Enter') void finish('enter');
+        if (e.key === 'Escape') void finish('escape');
       }}
-      onBlur={() => void finish(true)}
+      onBlur={() => void finish('blur')}
     />
   );
 }
@@ -49,6 +50,35 @@ export function Presets() {
   const presets = usePresets();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
+  // `busyRef` is the real guard (synchronous, so two clicks in the same tick can't both pass);
+  // `busy` state only drives the disabled styling.
+  const busyRef = useRef(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (v: boolean) => {
+    busyRef.current = v;
+    setBusyState(v);
+  };
+  const renameBtns = useRef(new Map<string, HTMLButtonElement>());
+
+  const endRename = (id: string, via: 'enter' | 'escape' | 'blur') => {
+    // Only close this preset's editor (a blur may finish after another preset's editor opened).
+    setRenaming((cur) => (cur === id ? null : cur));
+    if (via !== 'blur') requestAnimationFrame(() => renameBtns.current.get(id)?.focus());
+  };
+
+  /** Snapshot + clear the selection before awaiting, and block re-entry while running. */
+  const runOnSelection = async (fn: (ps: TimerPreset[]) => Promise<unknown>) => {
+    if (busyRef.current) return;
+    const snapshot = presets.filter((p) => selected.has(p.id));
+    if (!snapshot.length) return;
+    setBusy(true);
+    setSelected(new Set());
+    try {
+      await fn(snapshot);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Drop selections of presets that no longer exist.
   const ids = useMemo(() => new Set(presets.map((p) => p.id)), [presets]);
@@ -90,7 +120,7 @@ export function Presets() {
                 </label>
                 <div className="preset__body">
                   {renaming === p.id ? (
-                    <RenameInput p={p} onDone={() => setRenaming(null)} />
+                    <RenameInput p={p} onDone={(via) => endRename(p.id, via)} />
                   ) : (
                     <span className="preset__name">
                       {isSet && <Icon name="layers" size={12} title="セット" />}
@@ -102,7 +132,15 @@ export function Presets() {
                     {presetSummary(p)}
                   </span>
                 </div>
-                <button className="btn btn--ghost btn--icon btn--tiny preset__tool" onClick={() => setRenaming(p.id)} aria-label={`${p.name} の名前を変更`}>
+                <button
+                  ref={(el) => {
+                    if (el) renameBtns.current.set(p.id, el);
+                    else renameBtns.current.delete(p.id);
+                  }}
+                  className="btn btn--ghost btn--icon btn--tiny preset__tool"
+                  onClick={() => setRenaming(p.id)}
+                  aria-label={`${p.name} の名前を変更`}
+                >
                   <Icon name="pencil" size={12} />
                 </button>
                 <button className="btn btn--ghost btn--icon btn--tiny preset__tool" onClick={() => removePreset(p)} aria-label={`${p.name} を削除`}>
@@ -110,7 +148,16 @@ export function Presets() {
                 </button>
                 <button
                   className="btn btn--primary btn--icon preset__play"
-                  onClick={() => startPreset(p)}
+                  disabled={busy}
+                  onClick={async () => {
+                    if (busyRef.current) return;
+                    setBusy(true);
+                    try {
+                      await startPreset(p);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
                   aria-label={isSet ? `${p.name} の${p.items.length}個を同時に開始` : `${p.name} を開始`}
                   title={isSet ? `${p.items.length}個を同時に開始` : '開始'}
                 >
@@ -123,22 +170,14 @@ export function Presets() {
       )}
       {chosen.length > 0 && (
         <div className="preset-bar" role="toolbar" aria-label="選択したタイマーの操作">
-          <button
-            className="btn btn--primary"
-            onClick={async () => {
-              await startPresets(chosen);
-              setSelected(new Set());
-            }}
-          >
+          <button className="btn btn--primary" disabled={busy} onClick={() => runOnSelection(startPresets)}>
             <Icon name="play" size={14} /> {chosenCount}個を同時に開始
           </button>
           {chosenCount > 1 && (
             <button
               className="btn"
-              onClick={async () => {
-                await saveSpecs(chosen.flatMap((p) => p.items));
-                setSelected(new Set());
-              }}
+              disabled={busy}
+              onClick={() => runOnSelection((ps) => saveSpecs(ps.flatMap((p) => p.items)))}
               title="選んだタイマーを、まとめて開始できるセットとして保存"
             >
               <Icon name="layers" size={14} /> セットとして保存

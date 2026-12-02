@@ -117,8 +117,29 @@ export function specSummary(spec: TimerSpec): string {
   }
 }
 
+const clampNum = (v: number, lo: number, hi: number, fallback: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+
+/** Keep specs within sane bounds (form input, old/corrupt stored presets). */
+export function sanitizeSpec(s: TimerSpec): TimerSpec {
+  switch (s.type) {
+    case 'countdown':
+      return { ...s, minutes: clampNum(s.minutes, 1, 24 * 60, 5) };
+    case 'interval':
+      return {
+        ...s,
+        workSec: Math.round(clampNum(s.workSec, 1, 3600, 40)),
+        restSec: Math.round(clampNum(s.restSec, 0, 3600, 0)),
+        rounds: Math.round(clampNum(s.rounds, 1, 99, 1)),
+      };
+    default:
+      return s;
+  }
+}
+
 /** Build a running timer from a spec. All timers of a set get the same `now`, so they start together. */
-export function timerFromSpec(spec: TimerSpec, now: number, pomo: PomodoroConfig, link: TimerLink = {}): Timer {
+export function timerFromSpec(raw: TimerSpec, now: number, pomo: PomodoroConfig, link: TimerLink = {}): Timer {
+  // Countdowns started from a block may be shorter than a minute-granular spec allows.
+  const spec = raw.type === 'countdown' ? { ...raw, minutes: clampNum(raw.minutes, 1 / 60, 24 * 60, 5) } : sanitizeSpec(raw);
   const label = specTitle(spec);
   let t: Timer;
   switch (spec.type) {

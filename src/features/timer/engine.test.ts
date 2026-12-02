@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advance, countdown, elapsedMs, extend, interval, isDue, isLoggable, lap, pause, pomodoro, progress,
-  remainingMs, restart, resume, sameSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
+  remainingMs, restart, resume, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
 } from './engine';
 
 const T0 = 1_700_000_000_000;
@@ -152,6 +152,12 @@ describe('saved timers (specs)', () => {
   it('sameSpec ignores property order and default labels', () => {
     expect(sameSpec({ type: 'countdown', label: '', minutes: 5 }, { minutes: 5, label: '5分タイマー', type: 'countdown' } as never)).toBe(true);
     expect(sameSpec({ type: 'countdown', label: '', minutes: 5 }, { type: 'countdown', label: '', minutes: 6 })).toBe(false);
+  });
+
+  it('clamps absurd specs so starting never hangs', () => {
+    const t = timerFromSpec({ type: 'interval', label: '', workSec: 10, restSec: 5, rounds: 1e9 }, T0, cfg);
+    expect(t.steps.filter((s) => s.kind === 'work')).toHaveLength(99);
+    expect(sanitizeSpec({ type: 'countdown', label: '', minutes: NaN })).toMatchObject({ minutes: 5 });
   });
 
   it('summaries', () => {

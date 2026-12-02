@@ -171,7 +171,7 @@ function NewTimer() {
         >
           <input className="input" placeholder="ラベル(任意)" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="ラベル" />
           <label className="num">
-            <input className="input tnum" type="number" min={1} max={1440} value={min} onChange={(e) => setMin(Number(e.target.value))} aria-label="分" />
+            <input className="input tnum" type="number" required min={1} max={1440} step={1} value={min} onChange={(e) => setMin(Number(e.target.value))} aria-label="分" />
             分
           </label>
           <button className="btn btn--primary">開始</button>
@@ -179,8 +179,10 @@ function NewTimer() {
             type="button"
             className="btn"
             title="開始せずに「保存したタイマー」へ登録"
-            onClick={() => {
-              if (min > 0) void C.saveSpecs([{ type: 'countdown', label: label.trim(), minutes: min }]);
+            onClick={(e) => {
+              // type="button" bypasses form validation: run it explicitly and keep the form open if invalid.
+              if (!e.currentTarget.form?.reportValidity()) return;
+              void C.saveSpecs([{ type: 'countdown', label: label.trim(), minutes: min }]);
               setMode('none');
               setLabel('');
             }}
@@ -202,23 +204,24 @@ function NewTimer() {
           <input className="input" placeholder="ラベル(任意)" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="ラベル" />
           <label className="num">
             ワーク
-            <input className="input tnum" type="number" min={1} value={work} onChange={(e) => setWork(Number(e.target.value))} />秒
+            <input className="input tnum" type="number" required min={1} max={3600} step={1} value={work} onChange={(e) => setWork(Number(e.target.value))} />秒
           </label>
           <label className="num">
             レスト
-            <input className="input tnum" type="number" min={0} value={rest} onChange={(e) => setRest(Number(e.target.value))} />秒
+            <input className="input tnum" type="number" required min={0} max={3600} step={1} value={rest} onChange={(e) => setRest(Number(e.target.value))} />秒
           </label>
           <label className="num">
             ×
-            <input className="input tnum" type="number" min={1} max={99} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} />
+            <input className="input tnum" type="number" required min={1} max={99} step={1} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} aria-label="回数" />
           </label>
           <button className="btn btn--primary">開始</button>
           <button
             type="button"
             className="btn"
             title="開始せずに「保存したタイマー」へ登録"
-            onClick={() => {
-              if (work > 0 && rounds > 0) void C.saveSpecs([{ type: 'interval', label: label.trim(), workSec: work, restSec: Math.max(0, rest), rounds }]);
+            onClick={(e) => {
+              if (!e.currentTarget.form?.reportValidity()) return;
+              void C.saveSpecs([{ type: 'interval', label: label.trim(), workSec: work, restSec: rest, rounds }]);
               setMode('none');
               setLabel('');
             }}

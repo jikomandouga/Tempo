@@ -86,7 +86,8 @@ function TitleEditor({ block, isNew, onDone }: { block: Block; isNew: boolean; o
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) void finish('enter');
+        if (e.nativeEvent.isComposing) return; // Enter/Escape belong to the IME while composing
+        if (e.key === 'Enter') void finish('enter');
         if (e.key === 'Escape') void finish('escape');
       }}
       onBlur={() => void finish('blur')}
