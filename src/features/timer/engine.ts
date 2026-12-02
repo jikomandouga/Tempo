@@ -145,12 +145,15 @@ export function extend(t: Timer, ms: number, now: number): Timer {
   if (t.type === 'stopwatch') return t;
   if (t.state === 'running') return { ...t, endAt: (t.endAt ?? now) + ms };
   if (t.state === 'paused') return { ...t, remainingMs: (t.remainingMs ?? 0) + ms };
+  // Re-arm a finished timer as a fresh segment: the previous run was already logged,
+  // so elapsed/start must reset or the next session would double-count it.
   return {
     ...t,
     state: 'running',
     endAt: now + ms,
     resumedAt: now,
-    stepStartedAt: t.stepStartedAt ?? now,
+    stepStartedAt: now,
+    elapsedMs: 0,
     firedAt: undefined,
   };
 }

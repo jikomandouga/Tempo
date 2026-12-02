@@ -6,7 +6,7 @@ import { createBlock, deleteBlock, nudgeBlock, scheduleTask, toggleBlockKind, up
 import { useSettings } from '../../db/settings';
 import { Icon } from '../../design/Icon';
 import { layoutColumns } from '../../lib/layout';
-import { addDays, atMinute, fmtClock, fmtMinutes, isSameDay, MIN, minuteOfDay, nextDayStart } from '../../lib/time';
+import { addDays, fmtClock, fmtMinutes, isSameDay, MIN, nextDayStart } from '../../lib/time';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import { startCountdown } from '../timer/controls';
@@ -18,6 +18,8 @@ export const TASK_MIME = 'application/x-tempo-task';
 type Drag = {
   mode: 'create' | 'move' | 'resize';
   id?: string;
+  /** Original block, for move/resize (keeps full duration of blocks that cross midnight). */
+  block?: Block;
   originMin: number;
   grabOffset: number;
   startMin: number;
@@ -30,9 +32,16 @@ const floorStep = (m: number) => Math.floor(m / STEP) * STEP;
 const roundStep = (m: number) => Math.round(m / STEP) * STEP;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-function span(b: Block, day: number, dayEnd: number) {
-  const s = b.start <= day ? 0 : minuteOfDay(b.start);
-  const e = b.end >= dayEnd ? DAY_MIN : minuteOfDay(b.end);
+/**
+ * Timeline position = elapsed minutes since local midnight (epoch offset), not wall-clock
+ * fields. On DST days this keeps start < end and durations exact; it is also the inverse
+ * of `day + min * MIN`, which is used when committing drags.
+ */
+const offsetMin = (t: number, day: number) => (t - day) / MIN;
+
+function span(b: Block, day: number) {
+  const s = clamp(offsetMin(b.start, day), 0, DAY_MIN);
+  const e = clamp(offsetMin(b.end, day), 0, DAY_MIN);
   return { s, e: Math.max(e, s + 5) };
 }
 
@@ -50,16 +59,22 @@ async function removeWithUndo(b: Block) {
   });
 }
 
-function TitleEditor({ block, isNew, onDone }: { block: Block; isNew: boolean; onDone: () => void }) {
+type EditEnd = { via: 'enter' | 'escape' | 'blur'; deleted: boolean };
+
+function TitleEditor({ block, isNew, onDone }: { block: Block; isNew: boolean; onDone: (r: EditEnd) => void }) {
   const [value, setValue] = useState(block.title);
   const done = useRef(false);
-  const finish = async (save: boolean) => {
+  const finish = async (via: EditEnd['via']) => {
     if (done.current) return;
     done.current = true;
     const v = value.trim();
-    if (save && v) await updateBlock(block.id, { title: v });
-    else if (isNew && !block.title) await deleteBlock(block.id);
-    onDone();
+    let deleted = false;
+    if (via !== 'escape' && v) await updateBlock(block.id, { title: v });
+    else if (isNew && !block.title) {
+      await deleteBlock(block.id);
+      deleted = true;
+    }
+    onDone({ via, deleted });
   };
   return (
     <input
@@ -72,10 +87,10 @@ function TitleEditor({ block, isNew, onDone }: { block: Block; isNew: boolean; o
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) void finish(true);
-        if (e.key === 'Escape') void finish(false);
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) void finish('enter');
+        if (e.key === 'Escape') void finish('escape');
       }}
-      onBlur={() => void finish(true)}
+      onBlur={() => void finish('blur')}
     />
   );
 }
@@ -100,7 +115,13 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
   const tasks = useLiveQuery(() => db.tasks.toArray(), []) ?? [];
   const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
-  const [drag, setDrag] = useState<Drag | null>(null);
+  const [drag, setDragState] = useState<Drag | null>(null);
+  // Pointer events can arrive faster than React re-renders: the ref is the source of truth.
+  const dragRef = useRef<Drag | null>(null);
+  const setDrag = (d: Drag | null) => {
+    dragRef.current = d;
+    setDragState(d);
+  };
   const newIds = useRef(new Set<string>());
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -110,10 +131,10 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
   const spans = useMemo(
     () =>
       sorted.map((b) => {
-        const sp = drag && drag.id === b.id && drag.moved ? { s: drag.startMin, e: drag.endMin } : span(b, day, dayEnd);
+        const sp = drag && drag.id === b.id && drag.moved ? { s: drag.startMin, e: drag.endMin } : span(b, day);
         return { b, ...sp };
       }),
-    [sorted, drag, day, dayEnd],
+    [sorted, drag, day],
   );
   const cols = useMemo(() => layoutColumns(spans.map((x) => ({ id: x.b.id, start: x.s, end: x.e }))), [spans]);
   const runningBlockIds = useMemo(() => new Set(timers.filter((t) => t.state === 'running' && t.blockId).map((t) => t.blockId!)), [timers]);
@@ -122,7 +143,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const target = isToday ? minuteOfDay(Date.now()) - 90 : settings.dayStartHour * 60;
+    const target = isToday ? offsetMin(Date.now(), day) - 90 : settings.dayStartHour * 60;
     el.scrollTop = Math.max(0, target * ppm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, ppm]);
@@ -156,6 +177,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     setDrag({
       mode: resize ? 'resize' : 'move',
       id: b.id,
+      block: b,
       originMin: s,
       grabOffset: yToMin(e.clientY) - s,
       startMin: s,
@@ -166,6 +188,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    const drag = dragRef.current;
     if (!drag) return;
     const m = yToMin(e.clientY);
     const moved = drag.moved || Math.abs(e.clientY - drag.startY) > 4;
@@ -184,20 +207,31 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
   };
 
   const onPointerUp = async () => {
-    const d = drag;
+    const d = dragRef.current;
     setDrag(null);
     if (!d) return;
+    const at = (min: number) => day + min * MIN; // inverse of offsetMin()
     if (d.mode === 'create') {
-      const b = await createBlock({ title: '', start: atMinute(day, d.startMin), end: atMinute(day, d.endMin) });
+      const start = at(d.startMin);
+      const b = await createBlock({ title: '', start, end: Math.max(start + STEP * MIN, at(d.endMin)) });
       newIds.current.add(b.id);
       editBlock(b.id);
       return;
     }
-    if (d.moved && d.id) await updateBlock(d.id, { start: atMinute(day, d.startMin), end: atMinute(day, d.endMin) });
+    if (!d.moved || !d.id || !d.block) return;
+    if (d.mode === 'move') {
+      const shift = at(d.startMin) - at(d.originMin); // keeps the full duration, even across midnight
+      await nudgeBlock(d.id, shift, shift);
+    } else {
+      const end = Math.max(d.block.start + STEP * MIN, at(d.endMin));
+      await updateBlock(d.id, { end });
+    }
   };
 
   const onKeyDown = async (e: React.KeyboardEvent) => {
-    if ((e.target as HTMLElement).tagName === 'INPUT' || editingBlockId) return;
+    // Let buttons/inputs handle their own Enter/Space.
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'BUTTON' || editingBlockId) return;
     const idx = sorted.findIndex((b) => b.id === selectedBlockId);
     const sel = sorted[idx];
     const up = e.key === 'ArrowUp';
@@ -244,12 +278,12 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     const task = await db.tasks.get(id);
     if (!task) return;
     const m = floorStep(yToMin(e.clientY));
-    const b = await scheduleTask(task, atMinute(day, m));
+    const b = await scheduleTask(task, day + m * MIN);
     selectBlock(b.id);
   };
 
   const hours = Array.from({ length: 24 }, (_, h) => h);
-  const nowTop = minuteOfDay(now) * ppm;
+  const nowTop = offsetMin(now, day) * ppm;
   const plannedMin = spans.reduce((a, x) => a + (x.e - x.s), 0);
 
   return (
@@ -347,12 +381,17 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                       <TitleEditor
                         block={b}
                         isNew={newIds.current.has(b.id)}
-                        onDone={() => {
+                        onDone={({ via, deleted }) => {
                           newIds.current.delete(b.id);
                           editBlock(undefined);
+                          if (deleted) {
+                            selectBlock(undefined);
+                            return;
+                          }
                           selectBlock(b.id);
-                          // The input unmounts; hand focus back to the block so keyboard editing continues.
-                          requestAnimationFrame(() => blockRefs.current.get(b.id)?.focus());
+                          // Keyboard finish: the input unmounts, so hand focus back to the block.
+                          // Blur: the user moved focus elsewhere on purpose — don't steal it back.
+                          if (via !== 'blur') requestAnimationFrame(() => blockRefs.current.get(b.id)?.focus());
                         }}
                       />
                     ) : (
@@ -398,7 +437,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
             {drag?.mode === 'create' && (
               <div className="block block--ghost" style={{ top: drag.startMin * ppm, height: (drag.endMin - drag.startMin) * ppm }} aria-hidden="true">
                 <span className="block__time tnum">
-                  {fmtClock(atMinute(day, drag.startMin))}〜{fmtClock(atMinute(day, drag.endMin))}
+                  {fmtClock(day + drag.startMin * MIN)}〜{fmtClock(day + drag.endMin * MIN)}
                 </span>
               </div>
             )}

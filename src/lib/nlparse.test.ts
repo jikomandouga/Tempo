@@ -63,5 +63,27 @@ describe('parseQuickInput', () => {
   it('rejects invalid times', () => {
     expect(timeTokenToMinutes('25:00')).toBeUndefined();
     expect(timeTokenToMinutes('午前12時')).toBe(0);
+    expect(timeTokenToMinutes('13pm')).toBeUndefined();
+  });
+
+  it('invalid tokens stay in the title instead of vanishing', () => {
+    const a = p('締切 25:00');
+    expect(a.title).toBe('締切 25:00');
+    expect(a.startMin).toBeUndefined();
+    const b = p('休憩 0分');
+    expect(b.title).toBe('休憩 0分');
+    expect(b.durationMin).toBeUndefined();
+    const c = p('提出 2/30');
+    expect(c.title).toBe('提出 2/30');
+    expect(c.date).toBeUndefined();
+  });
+
+  it('full dates with year', () => {
+    expect(p('旅行 2026/12/24')).toMatchObject({ title: '旅行', date: { year: 2026, month: 12, day: 24 } });
+    expect(p('旅行 2027年1月5日')).toMatchObject({ title: '旅行', date: { year: 2027, month: 1, day: 5 } });
+  });
+
+  it('overnight range ends next day', () => {
+    expect(p('夜勤 23:00-1:00')).toMatchObject({ startMin: 1380, endMin: 1500 });
   });
 });

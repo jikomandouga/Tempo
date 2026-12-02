@@ -44,6 +44,14 @@ describe('countdown', () => {
     expect(t.firedAt).toBeUndefined();
   });
 
+  it('re-armed timer logs only the new segment (no double count)', () => {
+    const done = advance(countdown('x', 120_000, T0), T0 + 120_000).timer;
+    const again = extend(done, 60_000, T0 + 200_000);
+    const { completed } = advance(again, T0 + 260_000);
+    expect(completed[0].activeMs).toBe(60_000);
+    expect(completed[0].start).toBe(T0 + 200_000);
+  });
+
   it('advance is a no-op when not due', () => {
     const t = countdown('x', 60_000, T0);
     const r = advance(t, T0 + 1000);

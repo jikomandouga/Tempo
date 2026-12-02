@@ -38,13 +38,17 @@ export async function deleteTask(id: string) {
 }
 
 export async function toggleTaskDone(task: Task) {
-  const done = task.status !== 'done';
-  if (done) {
-    await updateTask(task.id, { status: 'done' });
-    return;
-  }
-  const planned = await db.blocks.where('taskId').equals(task.id).count();
-  await updateTask(task.id, { status: planned ? 'planned' : 'inbox' });
+  // Re-read inside the transaction so a stale UI copy never decides the new status.
+  await db.transaction('rw', db.tasks, db.blocks, async () => {
+    const cur = await db.tasks.get(task.id);
+    if (!cur) return;
+    let status: Task['status'] = 'done';
+    if (cur.status === 'done') {
+      const planned = await db.blocks.where('taskId').equals(cur.id).count();
+      status = planned ? 'planned' : 'inbox';
+    }
+    await db.tasks.update(cur.id, { status, updatedAt: Date.now() });
+  });
 }
 
 // ---------- blocks ----------
@@ -107,9 +111,11 @@ export async function scheduleTask(task: Task, start: number) {
 
 export function resolveDay(p: Parsed, viewDay: number, now = Date.now()): number {
   if (p.date) {
+    if (p.date.year) return new Date(p.date.year, p.date.month - 1, p.date.day).getTime();
+    // No year: this year, or next year if that date is more than ~30 days in the past.
     const y = new Date(now).getFullYear();
     let d = new Date(y, p.date.month - 1, p.date.day).getTime();
-    if (d < dayStart(now) - 30 * 24 * 60 * MIN) d = new Date(y + 1, p.date.month - 1, p.date.day).getTime();
+    if (d < addDays(dayStart(now), -30)) d = new Date(y + 1, p.date.month - 1, p.date.day).getTime();
     return d;
   }
   if (p.dayOffset != null) return addDays(dayStart(now), p.dayOffset);
@@ -122,8 +128,10 @@ export type QuickResult = { kind: 'block'; block: Block } | { kind: 'task'; task
 export async function createFromParsed(p: Parsed, viewDay: number): Promise<QuickResult | null> {
   if (p.startMin != null) {
     const day = resolveDay(p, viewDay);
-    const start = atMinute(day, p.startMin);
-    const end = p.endMin != null ? atMinute(day, p.endMin) : start + (p.durationMin ?? 30) * MIN;
+    const start = atMinute(day, p.startMin); // wall-clock time the user typed
+    let end = p.endMin != null ? atMinute(day, p.endMin) : start + (p.durationMin ?? 30) * MIN;
+    // A DST jump can make the wall-clock end land before start: fall back to the intended length.
+    if (end <= start) end = start + Math.max(15, p.endMin != null ? p.endMin - p.startMin : (p.durationMin ?? 30)) * MIN;
     const block = await createBlock({ title: p.title || '予定', start, end, kind: p.hard ? 'hard' : 'flex' });
     return { kind: 'block', block };
   }

@@ -22,8 +22,9 @@ async function processDue(id: string) {
       const t = await db.timers.get(id);
       const now = Date.now();
       if (!t || !isDue(t, now)) return null;
-      const lateMs = now - (t.endAt as number);
       const { timer, completed } = advance(t, now);
+      // Lateness of the most recent step: after a multi-step catch-up the last one may have just ended.
+      const lateMs = now - (completed[completed.length - 1]?.end ?? now);
       await db.timers.put(timer);
       await logSteps(timer, completed);
       return { timer, completed, lateMs };

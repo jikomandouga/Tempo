@@ -50,7 +50,11 @@ export const resumeTimer = (id: string) => {
   unlockAudio();
   return mutateTimer(id, E.resume);
 };
-export const togglePause = (t: Timer) => (t.state === 'running' ? pauseTimer(t.id) : t.state === 'paused' ? resumeTimer(t.id) : undefined);
+/** Decide pause vs resume from the stored state (inside the transaction), not the rendered copy. */
+export const togglePause = (t: Timer) => {
+  unlockAudio();
+  return mutateTimer(t.id, (cur, now) => (cur.state === 'running' ? E.pause(cur, now) : cur.state === 'paused' ? E.resume(cur, now) : cur));
+};
 export const extendTimer = (id: string, minutes: number) => mutateTimer(id, (t, now) => E.extend(t, minutes * MIN, now));
 export const stopTimer = (id: string) => mutateTimer(id, E.stop);
 export const skipStep = (id: string) => mutateTimer(id, E.skip);
