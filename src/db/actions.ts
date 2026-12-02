@@ -1,6 +1,6 @@
 /** Write operations. UI calls these; reads go through useLiveQuery. */
 import { db } from './db';
-import type { Block, Task, Timer } from './types';
+import type { Block, Task, Timer, TimerPreset, TimerSpec } from './types';
 import { newId } from '../lib/id';
 import { addDays, atMinute, dayStart, localTz, MIN } from '../lib/time';
 import type { Parsed } from '../lib/nlparse';
@@ -149,6 +149,37 @@ export async function createFromParsed(p: Parsed, viewDay: number): Promise<Quic
 
 export async function addTimer(t: Timer) {
   await db.timers.add(t);
+}
+
+/** Add several timers atomically (a set starts all-or-nothing). */
+export async function addTimers(ts: Timer[]) {
+  await db.timers.bulkAdd(ts);
+}
+
+// ---------- saved timers ----------
+
+export async function createPreset(name: string, items: TimerSpec[]): Promise<TimerPreset> {
+  const now = Date.now();
+  const preset: TimerPreset = { id: newId(), name: name.trim() || '保存したタイマー', items, order: now, createdAt: now };
+  await db.presets.add(preset);
+  return preset;
+}
+
+export async function restorePreset(p: TimerPreset) {
+  await db.presets.put(p);
+}
+
+export async function renamePreset(id: string, name: string) {
+  const n = name.trim();
+  if (n) await db.presets.update(id, { name: n });
+}
+
+export async function deletePreset(id: string) {
+  await db.presets.delete(id);
+}
+
+export async function touchPreset(id: string) {
+  await db.presets.update(id, { lastUsedAt: Date.now() });
 }
 
 export async function removeTimer(id: string) {

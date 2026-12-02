@@ -31,6 +31,23 @@ export interface Block {
 
 export type TimerType = 'countdown' | 'stopwatch' | 'pomodoro' | 'interval';
 
+/** Recipe for creating a timer — what a saved timer stores. */
+export type TimerSpec =
+  | { type: 'countdown'; label: string; minutes: number }
+  | { type: 'stopwatch'; label: string }
+  | { type: 'pomodoro'; label: string }
+  | { type: 'interval'; label: string; workSec: number; restSec: number; rounds: number };
+
+/** A saved timer. One item = single timer; several items = a set started together. */
+export interface TimerPreset {
+  id: ID;
+  name: string;
+  items: TimerSpec[];
+  order: number;
+  createdAt: EpochMs;
+  lastUsedAt?: EpochMs;
+}
+
 export interface TimerStep {
   label: string;
   durationMs: number;
@@ -62,6 +79,8 @@ export interface Timer {
   elapsedMs: number;
   laps: number[];
   firedAt?: EpochMs;
+  /** The recipe this timer was made from (lets a running timer be saved). */
+  spec?: TimerSpec;
 }
 
 export interface TimerSession {

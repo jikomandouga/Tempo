@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Block, Settings, Task, Timer, TimerSession } from './types';
+import type { Block, Settings, Task, Timer, TimerPreset, TimerSession } from './types';
 
 export class TempoDB extends Dexie {
   tasks!: EntityTable<Task, 'id'>;
@@ -7,10 +7,11 @@ export class TempoDB extends Dexie {
   timers!: EntityTable<Timer, 'id'>;
   sessions!: EntityTable<TimerSession, 'id'>;
   settings!: EntityTable<Settings, 'id'>;
+  presets!: EntityTable<TimerPreset, 'id'>;
 
   constructor() {
     super('tempo');
-    // Schema v1. Bump the version and add an upgrade() for every schema change.
+    // Bump the version for every schema change (add an upgrade() when data must be transformed).
     this.version(1).stores({
       tasks: 'id, status, updatedAt',
       blocks: 'id, start, taskId',
@@ -18,6 +19,8 @@ export class TempoDB extends Dexie {
       sessions: 'id, start, taskId, timerId',
       settings: 'id',
     });
+    // v2: saved timers / timer sets.
+    this.version(2).stores({ presets: 'id, order' });
   }
 }
 

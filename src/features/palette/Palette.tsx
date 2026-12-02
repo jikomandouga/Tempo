@@ -6,6 +6,8 @@ import { fmtClock, fmtDay } from '../../lib/time';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import * as C from '../timer/controls';
+import { specTitle } from '../timer/engine';
+import { usePresets } from '../timer/Presets';
 import { ParsedChips } from './ParsedChips';
 
 interface Command {
@@ -30,6 +32,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const restoreFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
   const ui = useUI();
   const settings = useSettings();
+  const presets = usePresets();
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -76,7 +79,14 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         });
       }
     }
+    const saved: Command[] = presets.map((p) => ({
+      id: `preset-${p.id}`,
+      label: p.items.length > 1 ? `セット「${p.name}」の${p.items.length}個を同時に開始` : `保存したタイマー「${p.name}」を開始`,
+      keywords: `preset 保存 セット ${p.items.map(specTitle).join(' ')}`,
+      run: () => C.startPreset(p),
+    }));
     const statics: Command[] = [
+      ...saved,
       { id: 'pomo', label: 'ポモドーロを開始', keywords: 'pomodoro タイマー 集中', run: () => C.startPomodoro() },
       { id: 'sw', label: 'ストップウォッチを開始', keywords: 'stopwatch 計測', run: () => C.startStopwatch() },
       ...[5, 15, 25, 50].map((m) => ({ id: `cd${m}`, label: `${m}分タイマーを開始`, keywords: 'countdown タイマー', run: () => C.startCountdown('', m) })),
@@ -100,8 +110,10 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     ];
     const needle = q.trim().toLowerCase();
     const matched = needle ? statics.filter((c) => (c.label + ' ' + (c.keywords ?? '')).toLowerCase().includes(needle)) : statics;
-    return [...list, ...matched];
-  }, [parsed, q, ui, settings]);
+    // A time/duration means the user is creating something; otherwise matching commands come first.
+    const creating = parsed && (parsed.startMin != null || parsed.durationMin != null);
+    return creating ? [...list, ...matched] : [...matched, ...list];
+  }, [parsed, q, ui, settings, presets]);
 
   useEffect(() => setIdx(0), [q]);
 

@@ -21,6 +21,9 @@ const PATHS = {
   close: 'M6 6l12 12M18 6 6 18',
   lap: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 5V2.5M12 13V9',
   sound: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
+  bookmark: 'M6.5 4h11v16.5L12 16.5l-5.5 4z',
+  pencil: 'M4.5 19.5l1-4L16 5a2 2 0 0 1 3 3L8.5 18.5zM14 7l3 3',
+  layers: 'M12 4l8.5 4.5L12 13 3.5 8.5zM3.5 12.5 12 17l8.5-4.5M3.5 16.5 12 21l8.5-4.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

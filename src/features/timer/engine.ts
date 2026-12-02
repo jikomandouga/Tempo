@@ -2,7 +2,7 @@
  * Pure timer engine. All functions take `now` explicitly so they are testable
  * and never depend on tick frequency (DESIGN.md 5.2: endAt is the source of truth).
  */
-import type { PomodoroConfig, Timer, TimerStep, TimerType } from '../../db/types';
+import type { PomodoroConfig, Timer, TimerSpec, TimerStep, TimerType } from '../../db/types';
 import { newId } from '../../lib/id';
 import { MIN } from '../../lib/time';
 
@@ -85,6 +85,92 @@ export function intervalSteps(workSec: number, restSec: number, rounds: number):
 export function interval(label: string, workSec: number, restSec: number, rounds: number, now: number, link: TimerLink = {}): Timer {
   return makeTimer({ type: 'interval', label, steps: intervalSteps(workSec, restSec, rounds), autoAdvance: true, ...link }, now);
 }
+
+// ---------- saved timers (specs) ----------
+
+/** Display name of a spec when it has no label. */
+export function specTitle(spec: TimerSpec): string {
+  if (spec.label) return spec.label;
+  switch (spec.type) {
+    case 'countdown':
+      return `${spec.minutes}分タイマー`;
+    case 'stopwatch':
+      return 'ストップウォッチ';
+    case 'pomodoro':
+      return 'ポモドーロ';
+    case 'interval':
+      return 'インターバル';
+  }
+}
+
+/** Short description of what a spec does: "9分", "40秒/20秒×8". */
+export function specSummary(spec: TimerSpec): string {
+  switch (spec.type) {
+    case 'countdown':
+      return spec.minutes >= 60 && spec.minutes % 60 === 0 ? `${spec.minutes / 60}時間` : `${spec.minutes}分`;
+    case 'stopwatch':
+      return 'ストップウォッチ';
+    case 'pomodoro':
+      return 'ポモドーロ';
+    case 'interval':
+      return `${spec.workSec}秒/${spec.restSec}秒×${spec.rounds}`;
+  }
+}
+
+/** Build a running timer from a spec. All timers of a set get the same `now`, so they start together. */
+export function timerFromSpec(spec: TimerSpec, now: number, pomo: PomodoroConfig, link: TimerLink = {}): Timer {
+  const label = specTitle(spec);
+  let t: Timer;
+  switch (spec.type) {
+    case 'countdown':
+      t = countdown(label, spec.minutes * MIN, now, link);
+      break;
+    case 'stopwatch':
+      t = stopwatch(label, now, link);
+      break;
+    case 'pomodoro':
+      t = pomodoro(label, pomo, now, link);
+      break;
+    case 'interval':
+      t = interval(label, spec.workSec, spec.restSec, spec.rounds, now, link);
+      break;
+  }
+  return { ...t, spec };
+}
+
+/** Recover a spec from a timer (older timers have no `spec` stored). */
+export function specOfTimer(t: Timer): TimerSpec {
+  if (t.spec) return t.spec;
+  switch (t.type) {
+    case 'countdown':
+      return { type: 'countdown', label: t.label, minutes: Math.max(1, Math.round((t.steps[0]?.durationMs ?? MIN) / MIN)) };
+    case 'stopwatch':
+      return { type: 'stopwatch', label: t.label };
+    case 'pomodoro':
+      return { type: 'pomodoro', label: t.label };
+    case 'interval': {
+      const work = t.steps.find((s) => s.kind === 'work');
+      const rest = t.steps.find((s) => s.kind === 'break');
+      return {
+        type: 'interval',
+        label: t.label,
+        workSec: Math.round((work?.durationMs ?? 0) / 1000),
+        restSec: Math.round((rest?.durationMs ?? 0) / 1000),
+        rounds: t.steps.filter((s) => s.kind === 'work').length,
+      };
+    }
+  }
+}
+
+/** Canonical key (independent of property order; empty label = default title). */
+export function specKey(s: TimerSpec): string {
+  const base = [s.type, specTitle(s)];
+  if (s.type === 'countdown') base.push(String(s.minutes));
+  if (s.type === 'interval') base.push(String(s.workSec), String(s.restSec), String(s.rounds));
+  return base.join('|');
+}
+
+export const sameSpec = (a: TimerSpec, b: TimerSpec) => specKey(a) === specKey(b);
 
 /** Active time spent in the current step (or total, for a stopwatch). */
 export function elapsedMs(t: Timer, now: number): number {
@@ -206,7 +292,7 @@ export function skip(t: Timer, now: number): { timer: Timer; partial?: Completed
 /** Restart from the first step, keeping id/label/links. */
 export function restart(t: Timer, now: number): Timer {
   const fresh = makeTimer({ type: t.type, label: t.label, steps: t.steps, autoAdvance: t.autoAdvance, taskId: t.taskId, blockId: t.blockId }, now);
-  return { ...fresh, id: t.id, createdAt: t.createdAt };
+  return { ...fresh, id: t.id, createdAt: t.createdAt, spec: t.spec };
 }
 
 /**

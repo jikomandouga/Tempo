@@ -1,7 +1,8 @@
 /** Timer commands shared by the panel, focus view, palette and timeline. */
-import { addTimer, mutateTimer, removeTimer } from '../../db/actions';
+import { addTimers, createPreset, deletePreset, mutateTimer, removeTimer, restorePreset, touchPreset } from '../../db/actions';
+import { db } from '../../db/db';
 import { getSettings } from '../../db/settings';
-import type { Timer } from '../../db/types';
+import type { Timer, TimerPreset, TimerSpec } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
 import { unlockAudio } from '../../adapters/audio';
 import { toast } from '../../store/toast';
@@ -22,28 +23,85 @@ function maybeAskNotify() {
   });
 }
 
-async function start(t: Timer) {
-  unlockAudio();
-  await addTimer(t);
-  useUI.getState().setFocusTimer(t.id);
-  maybeAskNotify();
-  return t;
-}
-
 export type Link = E.TimerLink;
 
-export const startCountdown = (label: string, minutes: number, link: Link = {}) =>
-  start(E.countdown(label || `${minutes}分タイマー`, minutes * MIN, Date.now(), link));
-
-export const startStopwatch = (label = 'ストップウォッチ', link: Link = {}) => start(E.stopwatch(label, Date.now(), link));
-
-export async function startPomodoro(label = 'ポモドーロ', link: Link = {}) {
-  const s = await getSettings();
-  return start(E.pomodoro(label, s.pomodoro, Date.now(), link));
+/**
+ * Start one or more timers at the same instant (one shared `now`, one bulk write),
+ * so a set's timers tick in lockstep and appear together.
+ */
+export async function startSpecs(specs: TimerSpec[], link: Link = {}): Promise<Timer[]> {
+  if (!specs.length) return [];
+  unlockAudio();
+  const { pomodoro } = await getSettings();
+  const now = Date.now();
+  const timers = specs.map((s) => E.timerFromSpec(s, now, pomodoro, link));
+  await addTimers(timers);
+  useUI.getState().setFocusTimer(timers[0].id);
+  maybeAskNotify();
+  return timers;
 }
 
+const one = async (spec: TimerSpec, link: Link = {}) => (await startSpecs([spec], link))[0];
+
+export const startCountdown = (label: string, minutes: number, link: Link = {}) => one({ type: 'countdown', label, minutes }, link);
+export const startStopwatch = (label = '', link: Link = {}) => one({ type: 'stopwatch', label }, link);
+export const startPomodoro = (label = '', link: Link = {}) => one({ type: 'pomodoro', label }, link);
 export const startInterval = (label: string, workSec: number, restSec: number, rounds: number) =>
-  start(E.interval(label || 'インターバル', workSec, restSec, rounds, Date.now()));
+  one({ type: 'interval', label, workSec, restSec, rounds });
+
+/** Start a saved timer (or every timer of a saved set) simultaneously. */
+export async function startPreset(p: TimerPreset) {
+  await startSpecs(p.items);
+  await touchPreset(p.id);
+  if (p.items.length > 1) toast({ message: `「${p.name}」の${p.items.length}個のタイマーを同時に開始しました`, tone: 'success' });
+}
+
+/** Start several saved timers at once (their items are combined and started together). */
+export async function startPresets(ps: TimerPreset[]) {
+  const items = ps.flatMap((p) => p.items);
+  await startSpecs(items);
+  await Promise.all(ps.map((p) => touchPreset(p.id)));
+  if (items.length > 1) toast({ message: `${items.length}個のタイマーを同時に開始しました`, tone: 'success' });
+}
+
+/** Normalize a spec for saving (timers started from a block can have fractional minutes). */
+function forSaving(s: TimerSpec): TimerSpec {
+  return s.type === 'countdown' ? { ...s, minutes: Math.max(1, Math.round(s.minutes)) } : s;
+}
+
+function defaultName(specs: TimerSpec[]): string {
+  const names = specs.map(E.specTitle);
+  const joined = names.join('・');
+  return joined.length <= 24 ? joined : `${names[0]} ほか${names.length - 1}件`;
+}
+
+/**
+ * Save specs as one saved timer (1 item) or a set (2+ items).
+ * Skips an exact duplicate of an existing saved timer.
+ */
+export async function saveSpecs(specs: TimerSpec[], name?: string) {
+  const items = specs.map(forSaving);
+  if (!items.length) return;
+  const existing = await db.presets.toArray();
+  const dup = existing.find((p) => p.items.length === items.length && p.items.every((s, i) => E.sameSpec(s, items[i])));
+  if (dup) {
+    toast({ message: `「${dup.name}」としてすでに保存されています` });
+    return dup;
+  }
+  const p = await createPreset(name ?? defaultName(items), items);
+  toast({
+    message: items.length > 1 ? `${items.length}個のタイマーをセット「${p.name}」として保存しました` : `「${p.name}」を保存しました`,
+    tone: 'success',
+  });
+  return p;
+}
+
+export const saveTimers = (ts: Timer[], name?: string) => saveSpecs(ts.map(E.specOfTimer), name);
+
+export async function removePreset(p: TimerPreset) {
+  await deletePreset(p.id);
+  toast({ message: `「${p.name}」を削除しました`, action: { label: '元に戻す', run: () => void restorePreset(p) } });
+}
 
 export const pauseTimer = (id: string) => mutateTimer(id, E.pause);
 export const resumeTimer = (id: string) => {

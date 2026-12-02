@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advance, countdown, elapsedMs, extend, interval, isDue, isLoggable, lap, pause, pomodoro, progress,
-  remainingMs, restart, resume, skip, stop, stopwatch,
+  remainingMs, restart, resume, sameSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
 } from './engine';
 
 const T0 = 1_700_000_000_000;
@@ -119,6 +119,44 @@ describe('interval', () => {
   it('short work steps are not logged as sessions', () => {
     const { completed } = advance(interval('hiit', 40, 20, 1, T0), T0 + 40_000);
     expect(isLoggable(completed[0])).toBe(false);
+  });
+});
+
+describe('saved timers (specs)', () => {
+  it('timers of a set share the same start instant and keep their spec', () => {
+    const specs = [
+      { type: 'countdown', label: 'パスタ', minutes: 9 },
+      { type: 'countdown', label: '', minutes: 3 },
+      { type: 'stopwatch', label: '' },
+    ] as const;
+    const ts = specs.map((s) => timerFromSpec(s, T0, cfg));
+    expect(ts.map((t) => t.createdAt)).toEqual([T0, T0, T0]);
+    expect(ts[0].endAt).toBe(T0 + 9 * 60_000);
+    expect(ts[1].label).toBe('3分タイマー');
+    expect(ts[2].label).toBe('ストップウォッチ');
+    expect(new Set(ts.map((t) => t.id)).size).toBe(3);
+    expect(ts[0].spec).toEqual(specs[0]);
+  });
+
+  it('restart keeps the spec', () => {
+    const t = timerFromSpec({ type: 'countdown', label: 'x', minutes: 1 }, T0, cfg);
+    expect(restart(t, T0 + 1).spec).toEqual(t.spec);
+  });
+
+  it('recovers specs from timers without one', () => {
+    expect(specOfTimer(countdown('茶', 3 * 60_000, T0))).toEqual({ type: 'countdown', label: '茶', minutes: 3 });
+    expect(specOfTimer(interval('hiit', 40, 20, 8, T0))).toEqual({ type: 'interval', label: 'hiit', workSec: 40, restSec: 20, rounds: 8 });
+    expect(specOfTimer(pomodoro('p', cfg, T0))).toEqual({ type: 'pomodoro', label: 'p' });
+  });
+
+  it('sameSpec ignores property order and default labels', () => {
+    expect(sameSpec({ type: 'countdown', label: '', minutes: 5 }, { minutes: 5, label: '5分タイマー', type: 'countdown' } as never)).toBe(true);
+    expect(sameSpec({ type: 'countdown', label: '', minutes: 5 }, { type: 'countdown', label: '', minutes: 6 })).toBe(false);
+  });
+
+  it('summaries', () => {
+    expect(specSummary({ type: 'countdown', label: '', minutes: 120 })).toBe('2時間');
+    expect(specSummary({ type: 'interval', label: '', workSec: 40, restSec: 20, rounds: 8 })).toBe('40秒/20秒×8');
   });
 });
 
