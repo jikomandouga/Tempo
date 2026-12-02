@@ -97,6 +97,19 @@ describe('planner', () => {
     expect(r.warnings.map((w) => w.taskId)).toEqual(['due']);
   });
 
+  it('a task scheduled between now and the planned range is not duplicated', () => {
+    const tue = addDays(MON, 1);
+    const r = planSchedule({
+      ...base,
+      now: at(MON, 8),
+      from: tue,
+      to: addDays(tue, 1),
+      blocks: [block('today', at(MON, 15), at(MON, 16), { taskId: 'x' })],
+      tasks: [task('x', { status: 'planned' })],
+    });
+    expect(r.changes).toEqual([]);
+  });
+
   it('applies the estimate factor', () => {
     const r = planSchedule({ ...base, factor: () => 1.5, tasks: [task('t', { estimateMin: 40 })], blocks: [] });
     expect(r.changes[0].end - r.changes[0].start).toBe(60 * MIN); // 40×1.5 = 60
@@ -119,6 +132,17 @@ describe('pushDown', () => {
     ]);
     expect(r.hitsHard).toBe(false);
     expect(pushDown(bs, 'cur', at(MON, 11.5), addDays(MON, 1)).hitsHard).toBe(true);
+  });
+
+  it('respects a fixed block that started before the extended one', () => {
+    const bs = [
+      block('hard', at(MON, 8.5), at(MON, 10.5), { kind: 'hard' }),
+      block('cur', at(MON, 9), at(MON, 10)), // overlapping a fixed one already
+      block('a', at(MON, 10), at(MON, 10.5)),
+    ];
+    const r = pushDown(bs, 'cur', at(MON, 10.25), addDays(MON, 1));
+    expect(r.hitsHard).toBe(true);
+    expect(r.moves).toEqual([{ id: 'a', start: at(MON, 10.5), end: at(MON, 11) }]);
   });
 
   it('does not push past the end of the day', () => {
@@ -147,5 +171,16 @@ describe('estimate factors', () => {
     expect(factorFor(f, { tags: ['other'] })).toBeCloseTo(1.5); // global (5 samples)
     const few = computeFactors(tasks.slice(0, 2), sessions.slice(0, 2));
     expect(factorFor(few, { tags: ['doc'] })).toBe(1);
+  });
+
+  it('one outlier moves the factor but does not peg it', () => {
+    const tasks: Task[] = [];
+    const sessions = [];
+    for (let i = 0; i < 6; i++) {
+      tasks.push(task(`d${i}`, { status: 'done', estimateMin: 60 }));
+      // five on-estimate tasks, then one with a forgotten 16-hour timer
+      sessions.push({ id: `s${i}`, timerId: 'x', taskId: `d${i}`, label: '', tags: [], start: i, end: i, activeMs: (i < 5 ? 60 : 960) * MIN, idleMs: 0 });
+    }
+    expect(computeFactors(tasks, sessions).global.ratio).toBeCloseTo(1.3);
   });
 });

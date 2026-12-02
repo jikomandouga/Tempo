@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { settleTask, toggleTaskDone } from '../../db/actions';
+import { ensureOccurrences } from '../../db/recurring';
 import { getSettings } from '../../db/settings';
 import type { Task } from '../../db/types';
 import { Icon } from '../../design/Icon';
@@ -14,6 +15,7 @@ import { planSchedule } from './planner';
 /** First free slot tomorrow (work hours, around fixed blocks) for this task. */
 async function tomorrowStart(task: Task): Promise<number> {
   const d = addDays(dayStart(Date.now()), 1);
+  await ensureOccurrences(d, addDays(d, 1));
   const [s, blocks] = await Promise.all([getSettings(), db.blocks.where('start').between(d, addDays(d, 1), true, false).toArray()]);
   const r = planSchedule({
     now: d,

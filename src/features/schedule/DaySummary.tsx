@@ -13,12 +13,12 @@ export function DaySummary({ now }: { now: number }) {
       db.tasks.where('updatedAt').between(d0, d1).filter((t) => t.status === 'done').count(),
     ]);
     const plannedTaskIds = new Set(blocks.filter((b) => b.taskId).map((b) => b.taskId!));
-    const plannedTasks = await db.tasks.bulkGet([...plannedTaskIds]);
+    const plannedTasks = (await db.tasks.bulkGet([...plannedTaskIds])).filter((t) => !!t && t.status !== 'dropped');
     const plannedDone = plannedTasks.filter((t) => t?.status === 'done').length;
     return {
       focusMin: sessions.reduce((a, s) => a + s.activeMs, 0) / 60_000,
       sessions: sessions.length,
-      planned: plannedTaskIds.size,
+      planned: plannedTasks.length,
       plannedDone,
       doneToday,
     };

@@ -62,8 +62,11 @@ hook();
 interface HistoryState {
   undo: Entry[];
   redo: Entry[];
+  /** Bumped whenever undo/redo/revert rewrites rows (views re-sync derived data, e.g. occurrences). */
+  rev: number;
 }
-export const useHistory = create<HistoryState>(() => ({ undo: [], redo: [] }));
+export const useHistory = create<HistoryState>(() => ({ undo: [], redo: [], rev: 0 }));
+const bump = () => useHistory.setState((s) => ({ rev: s.rev + 1 }));
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -149,9 +152,14 @@ async function apply(e: Entry, dir: 'undo' | 'redo'): Promise<boolean> {
 
 export type UndoResult = { ok: true; label: string } | { ok: false; reason: 'empty' | 'conflict'; label?: string };
 
-export const undo = () => serial(undoNow);
-export const redo = () => serial(redoNow);
-export const revert = (e: Entry) => serial(() => revertNow(e));
+const bumped = async <T>(p: Promise<T>) => {
+  const r = await p;
+  bump();
+  return r;
+};
+export const undo = () => serial(() => bumped(undoNow()));
+export const redo = () => serial(() => bumped(redoNow()));
+export const revert = (e: Entry) => serial(() => bumped(revertNow(e)));
 
 async function undoNow(): Promise<UndoResult> {
   lastRecorded = null;

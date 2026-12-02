@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { deleteBlock } from '../../db/actions';
+import { useHistory } from '../../db/history';
 import { deleteSeriesFrom, ensureOccurrences, setRepeat } from '../../db/recurring';
 import type { Block, Recurrence } from '../../db/types';
 import { Icon } from '../../design/Icon';
@@ -14,9 +15,12 @@ import { usePlan } from './plan';
 
 /** Materialize recurring occurrences for the visible range. */
 export function useEnsureOccurrences(from: number, to: number) {
+  // Re-run after undo/redo: they can remove or restore a series whose occurrences were
+  // added lazily for this range.
+  const rev = useHistory((s) => s.rev);
   useEffect(() => {
     void ensureOccurrences(from, to);
-  }, [from, to]);
+  }, [from, to, rev]);
 }
 
 export function useRecurrences(): Map<string, Recurrence> {

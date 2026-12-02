@@ -151,7 +151,7 @@ export function planSchedule(inp: PlanInput): PlanResult {
       score: 100, // already planned once: re-place before new work
     };
   });
-  const scheduled = new Set(inp.blocks.filter((b) => b.taskId && b.end > planStart).map((b) => b.taskId!));
+  const scheduled = new Set(inp.blocks.filter((b) => b.taskId && b.end > inp.now).map((b) => b.taskId!));
   for (const t of inp.tasks) {
     if (t.status === 'done' || t.status === 'dropped' || scheduled.has(t.id)) continue;
     const needMs = ceilStep(Math.max(STEP, t.estimateMin * inp.factor(t) * MIN));
@@ -246,7 +246,8 @@ export function pushDown(blocks: Block[], fromBlockId: string, newEnd: number, d
   const self = blocks.find((b) => b.id === fromBlockId);
   if (!self) return { moves: [], overflow: [], hitsHard: false };
   const later = blocks.filter((b) => b.id !== self.id && b.start >= self.start && b.start < dayEnd).sort((a, b) => a.start - b.start);
-  const hard = later.filter((b) => b.kind === 'hard' || b.recurrenceId);
+  // Fixed blocks matter even if they started earlier (e.g. one that overlaps self's end).
+  const hard = blocks.filter((b) => b.id !== self.id && (b.kind === 'hard' || b.recurrenceId) && b.end > self.end && b.start < dayEnd);
   const out: { id: string; start: number; end: number }[] = [];
   const overflow: string[] = [];
   const hitsHard = hard.some((h) => h.start < newEnd && h.end > self.end);

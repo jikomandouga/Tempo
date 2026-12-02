@@ -1,7 +1,7 @@
 /** Push-down (DESIGN.md 3.2): extend a block and move the following flex blocks of that day. */
 import { db } from '../../db/db';
 import { moveBlocks } from '../../db/actions';
-import { dayStart, fmtClock, nextDayStart } from '../../lib/time';
+import { addDays, dayStart, fmtClock, nextDayStart } from '../../lib/time';
 import { toast } from '../../store/toast';
 import { pushDown } from './planner';
 
@@ -10,7 +10,11 @@ export async function extendAndPush(blockId: string, newEnd: number) {
   if (!b || newEnd <= b.end) return;
   const d0 = dayStart(b.start);
   const d1 = nextDayStart(b.start);
-  const sameDay = await db.blocks.where('start').between(d0, d1, true, false).toArray();
+  const sameDay = await db.blocks
+    .where('start')
+    .between(addDays(d0, -1), d1, true, false)
+    .filter((x) => x.end > d0)
+    .toArray();
   const r = pushDown(sameDay, b.id, newEnd, d1);
   await moveBlocks('予定を延長して押し下げ', r.moves, { id: b.id, end: newEnd });
   const parts = [`「${b.title || '予定'}」を ${fmtClock(newEnd)} まで延長`];

@@ -37,15 +37,19 @@ export const usePlan = create<PlanState>((set) => ({
 
 export async function proposePlan(from: number, to: number) {
   await ensureOccurrences(from, to);
+  const now = Date.now();
+  // From "now", not `from`: a task already scheduled between now and the planned range
+  // (e.g. today, when planning tomorrow) must count as scheduled.
+  const since = Math.min(from, now);
   const [blocks, tasks, sessions, s] = await Promise.all([
-    db.blocks.where('start').aboveOrEqual(addDays(from, -1)).filter((b) => b.end > from).toArray(),
+    db.blocks.where('start').aboveOrEqual(addDays(since, -1)).filter((b) => b.end > since).toArray(),
     db.tasks.toArray(),
     db.sessions.toArray(),
     getSettings(),
   ]);
   const f = computeFactors(tasks, sessions);
   const result = planSchedule({
-    now: Date.now(),
+    now,
     from,
     to,
     work: s.workHours,

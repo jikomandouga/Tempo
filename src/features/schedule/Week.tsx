@@ -87,7 +87,8 @@ export function Week({ now }: { now: number }) {
         if (b.end <= d || b.start >= dEnd) return;
         const s = b.start <= d ? 0 : minuteOfDay(b.start);
         const e = b.end >= dEnd ? 1440 : Math.max(s + 5, s + (b.end - Math.max(b.start, d)) / MIN);
-        out.push({ b, col, s, e: Math.min(1440, e), first: b.start >= d });
+        // "first" = the block's first segment visible this week (it carries focus, editing, actions).
+        out.push({ b, col, s, e: Math.min(1440, e), first: b.start >= d || col === 0 });
       });
     }
     return out;
@@ -308,7 +309,7 @@ export function Week({ now }: { now: number }) {
         </div>
       </header>
 
-      <div className="week__days" role="row">
+      <div className="week__days" role="group" aria-label="曜日">
         <span />
         {days.map((d, i) => (
           <button

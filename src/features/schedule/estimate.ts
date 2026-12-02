@@ -21,7 +21,11 @@ export interface Factors {
 }
 
 const clamp = (v: number) => Math.min(HI, Math.max(LO, v));
-const push = (s: Stat | undefined, x: number): Stat => (s ? { ratio: clamp(ALPHA * x + (1 - ALPHA) * s.ratio), samples: s.samples + 1 } : { ratio: clamp(x), samples: 1 });
+// Clamp each sample before blending, so one forgotten timer can't peg the factor.
+const push = (s: Stat | undefined, x: number): Stat => {
+  const cx = clamp(x);
+  return s ? { ratio: clamp(ALPHA * cx + (1 - ALPHA) * s.ratio), samples: s.samples + 1 } : { ratio: cx, samples: 1 };
+};
 
 export function computeFactors(tasks: Task[], sessions: TimerSession[]): Factors {
   // Per task: total active time (all its sessions) and when it was last worked on.
@@ -43,7 +47,7 @@ export function computeFactors(tasks: Task[], sessions: TimerSession[]): Factors
     const x = actual.get(t.id)! / MIN / t.estimateMin;
     global = push(seeded ? global : undefined, x);
     seeded = true;
-    for (const tag of t.tags) byTag.set(tag, push(byTag.get(tag), x));
+    for (const tag of new Set(t.tags)) byTag.set(tag, push(byTag.get(tag), x));
   }
   return { global, byTag };
 }
