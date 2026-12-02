@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Timer } from '../../db/types';
 import { Icon } from '../../design/Icon';
 import { useUI } from '../../store/ui';
@@ -60,10 +60,10 @@ const readSide = () => {
 };
 
 /** A compact ring card for the other running timers; click to bring it to the center. */
-function OrbitTimer({ t, now, index, onFocus }: { t: Timer; now: number; index: number; onFocus: () => void }) {
+function OrbitTimer({ t, now, index, onFocus, onDismiss }: { t: Timer; now: number; index: number; onFocus: () => void; onDismiss: () => void }) {
   const done = t.state === 'done';
   return (
-    <li className={`orbit orbit--${t.state}`}>
+    <li className={`orbit orbit--${t.state}`} data-orbit={t.id}>
       <button className="orbit__main" onClick={onFocus} aria-label={`${t.label}(${timeText(t, now)})を中央に表示`} title={index < 9 ? `中央に表示 (${index + 1})` : '中央に表示'}>
         <Ring value={t.type === 'stopwatch' ? 0 : progress(t, now)} tone={stepTone(t)} size={76} stroke={5}>
           <span className="orbit__time tnum">{timeText(t, now).replace(/\.\d$/, '')}</span>
@@ -72,7 +72,7 @@ function OrbitTimer({ t, now, index, onFocus }: { t: Timer; now: number; index: 
       </button>
       <div className="orbit__tools">
         {done ? (
-          <button className="btn btn--ghost btn--icon btn--tiny" onClick={() => dismissTimer(t.id)} aria-label={`${t.label} を閉じる`}>
+          <button className="btn btn--ghost btn--icon btn--tiny" onClick={onDismiss} aria-label={`${t.label} を閉じる`}>
             <Icon name="close" size={12} />
           </button>
         ) : (
@@ -94,8 +94,25 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
   const awake = useWakeLock(keepAwake);
   const vw = useViewportWidth();
   const t = primaryTimer(timers, focusId);
-  const others = timers.filter((x) => x.id !== t?.id);
+  const tid = t?.id;
+  const others = useMemo(() => timers.filter((x) => x.id !== tid), [timers, tid]);
   const supported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+
+  /** After the focused element unmounts, move focus somewhere sensible (not <body>). */
+  const focusSoon = (selector: string) =>
+    requestAnimationFrame(() => (document.querySelector(selector) as HTMLElement | null)?.focus());
+
+  const centerTimer = (id: string) => {
+    setFocusTimer(id);
+    focusSoon('.focus__center .tctl button');
+  };
+
+  const dismissOrbit = (id: string) => {
+    const i = others.findIndex((x) => x.id === id);
+    const neighbor = others[i + 1] ?? others[i - 1];
+    void dismissTimer(id);
+    focusSoon(neighbor ? `[data-orbit="${neighbor.id}"] .orbit__main` : '.focus__center .tctl button');
+  };
 
   const toggleSide = () => {
     setSideOpen((v) => {
@@ -117,7 +134,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
       if (useUI.getState().paletteOpen || useUI.getState().settingsOpen) return;
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && timers.length > 1) {
         e.preventDefault();
-        const i = Math.max(0, timers.findIndex((x) => x.id === t?.id));
+        const i = Math.max(0, timers.findIndex((x) => x.id === tid));
         const next = timers[(i + (e.key === 'ArrowRight' ? 1 : -1) + timers.length) % timers.length];
         setFocusTimer(next.id);
       } else if (/^[1-9]$/.test(e.key)) {
@@ -130,7 +147,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [timers, others, t?.id, setFocusTimer]);
+  }, [timers, others, tid, setFocusTimer]);
 
   const wide = vw >= 1000;
   const ringSize = Math.max(200, Math.min(others.length ? 300 : 360, vw - (wide && sideOpen ? 420 : 48)));
@@ -151,7 +168,9 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
           <div className="focus__center">
             <Ring value={t.type === 'stopwatch' ? 0 : progress(t, now)} tone={stepTone(t)} size={ringSize} stroke={14}>
               <div className="focus__time tnum">{timeText(t, now)}</div>
-              <div className="focus__step">{t.steps[t.stepIndex]?.label ?? (t.state === 'done' ? '終了' : '')}</div>
+              <div className="focus__step">
+                {t.state === 'done' ? '終了' : `${t.steps[t.stepIndex]?.label ?? ''}${t.state === 'paused' ? '・一時停止中' : ''}`}
+              </div>
             </Ring>
             <h1 className="focus__label">{t.label}</h1>
             <TimerControls t={t} size="lg" />
@@ -163,7 +182,13 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
               🍅 ポモドーロを開始
             </button>
             {!sideOpen && (
-              <button className="btn btn--ghost" onClick={toggleSide}>
+              <button
+                className="btn btn--ghost"
+                onClick={() => {
+                  toggleSide();
+                  focusSoon('#focus-side');
+                }}
+              >
                 <Icon name="bookmark" size={16} /> 保存したタイマーから選ぶ
               </button>
             )}
@@ -183,7 +208,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
             </h2>
             <ul className="orbits">
               {others.map((x, i) => (
-                <OrbitTimer key={x.id} t={x} now={now} index={i} onFocus={() => setFocusTimer(x.id)} />
+                <OrbitTimer key={x.id} t={x} now={now} index={i} onFocus={() => centerTimer(x.id)} onDismiss={() => dismissOrbit(x.id)} />
               ))}
             </ul>
           </section>
@@ -198,7 +223,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
       </div>
 
       {sideOpen && (
-        <aside id="focus-side" className="focus__side glass" aria-label="保存したタイマー">
+        <aside id="focus-side" className="focus__side glass" aria-label="保存したタイマー" tabIndex={-1}>
           <Presets />
         </aside>
       )}

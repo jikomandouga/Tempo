@@ -92,7 +92,9 @@ export default function App() {
   }, [view, primary]);
 
   // Peripheral status: remaining time in the tab title.
-  const title = primary && primary.state !== 'done' ? `${primary.state === 'paused' ? '⏸' : '▶'} ${timeText(primary, now).replace(/\.\d$/, '')} ${primary.label} — Tempo` : 'Tempo';
+  // If the chosen timer has finished, the title follows a still-running one.
+  const titled = primary && primary.state !== 'done' ? primary : list.find((t) => t.state === 'running');
+  const title = titled ? `${titled.state === 'paused' ? '⏸' : '▶'} ${timeText(titled, now).replace(/\.\d$/, '')} ${titled.label} — Tempo` : 'Tempo';
   useEffect(() => {
     document.title = title;
   }, [title]);

@@ -121,8 +121,9 @@ export const dismissTimer = (id: string) => removeTimer(id);
 /** The timer that drives the tab title, Focus view and "+" shortcut. */
 export function primaryTimer(timers: Timer[] | undefined, preferredId?: string): Timer | undefined {
   if (!timers?.length) return undefined;
-  const pref = timers.find((t) => t.id === preferredId && t.state !== 'done');
+  // An explicit choice wins even when finished (so it can be seen, restarted or dismissed).
+  const pref = timers.find((t) => t.id === preferredId);
   if (pref) return pref;
   const active = timers.filter((t) => t.state !== 'done');
-  return active.find((t) => t.state === 'running') ?? active[0] ?? timers.find((t) => t.id === preferredId);
+  return active.find((t) => t.state === 'running') ?? active[0] ?? timers[0];
 }

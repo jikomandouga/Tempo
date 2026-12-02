@@ -984,8 +984,14 @@ kbd {
 .focus__bar {
   align-self: stretch;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--sp-2);
+}
+@media (max-width: 767px) {
+  .focus__bar kbd {
+    display: none;
+  }
 }
 .focus__center {
   flex: 1;
@@ -1015,8 +1021,15 @@ kbd {
   border: 0;
   box-shadow: none;
 }
+/* Sticky action bar needs an opaque surface so scrolled rows don't show through. */
 .focus__side .preset-bar {
-  background: transparent;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  padding-bottom: var(--sp-3);
+}
+.focus__side:focus-visible {
+  outline-offset: -2px;
 }
 .focus__others {
   width: min(760px, 100%);
