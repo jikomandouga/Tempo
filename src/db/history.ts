@@ -202,4 +202,6 @@ async function revertNow(e: Entry): Promise<boolean> {
 export function clearHistory() {
   lastRecorded = null;
   useHistory.setState({ undo: [], redo: [] });
+  // Data was replaced wholesale (restore): views re-sync their recurring occurrences.
+  bump();
 }

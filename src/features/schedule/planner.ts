@@ -63,6 +63,8 @@ export interface PlanResult {
 type Slot = { s: number; e: number };
 const STEP = 15 * MIN;
 const ceilStep = (t: number) => Math.ceil(t / STEP) * STEP;
+/** Minutes the planner reserves for a task (estimate × correction, in 15-minute steps). */
+export const plannedMinutes = (estimateMin: number, factor: number) => ceilStep(Math.max(STEP, estimateMin * factor * MIN)) / MIN;
 const LV: Record<Energy, number> = { low: 0, mid: 1, high: 2 };
 
 export function energyAt(profile: EnergySpan[], t: number): Energy {
@@ -154,7 +156,7 @@ export function planSchedule(inp: PlanInput): PlanResult {
   const scheduled = new Set(inp.blocks.filter((b) => b.taskId && b.end > inp.now).map((b) => b.taskId!));
   for (const t of inp.tasks) {
     if (t.status === 'done' || t.status === 'dropped' || scheduled.has(t.id)) continue;
-    const needMs = ceilStep(Math.max(STEP, t.estimateMin * inp.factor(t) * MIN));
+    const needMs = plannedMinutes(t.estimateMin, inp.factor(t)) * MIN;
     const slackH = t.deadline != null ? (t.deadline - planStart - needMs) / HOUR : Infinity;
     const urgency = t.deadline == null ? 0 : slackH <= 1 ? 1 : 1 / slackH;
     items.push({

@@ -70,6 +70,41 @@ describe('calendar import', () => {
     const parsed = parseICS(text);
     expect(parsed.events.filter((e) => e.rule)).toHaveLength(1);
     expect(parsed.events.filter((e) => !e.rule)).toHaveLength(1);
+
+    // Re-importing Tempo's own file updates the native rows instead of duplicating them.
+    const r = await importEvents(parsed);
+    expect(r.report.added).toBe(0);
+    const all = await db.blocks.toArray();
+    expect(all.filter((x) => x.title === '単発')).toHaveLength(1);
+    const days = all.filter((x) => x.title === '定例').map((x) => dayStart(x.start));
+    expect(new Set(days).size).toBe(days.length);
+    expect(await db.recurrences.count()).toBe(1);
+  });
+
+  it('expands long COUNT rules and skips series that ended long ago', async () => {
+    const p = parseICS(
+      [
+        'BEGIN:VCALENDAR',
+        'BEGIN:VEVENT',
+        'UID:monthly@example',
+        'SUMMARY:月次',
+        'DTSTART:20260115T010000Z',
+        'DTEND:20260115T020000Z',
+        'RRULE:FREQ=MONTHLY;COUNT=36',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:ended@example',
+        'SUMMARY:終わったシリーズ',
+        'DTSTART:20200106T010000Z',
+        'DTEND:20200106T020000Z',
+        'RRULE:FREQ=WEEKLY;UNTIL=20200301T000000Z',
+        'END:VEVENT',
+        'END:VCALENDAR',
+      ].join('\r\n'),
+    );
+    expect(p.events.find((e) => e.uid === 'monthly@example')?.rule?.until).toBe('2028-12-15');
+    const r = await importEvents(p);
+    expect(r.report).toMatchObject({ series: 1, old: 1 });
   });
 });
 

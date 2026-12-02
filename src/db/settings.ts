@@ -19,14 +19,36 @@ export const DEFAULT_SETTINGS: Settings = {
   autoCorrect: true,
 };
 
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Fill defaults and drop malformed nested values (a restored backup or an older version
+ * may lack fields, and the planner/Insights render from these directly).
+ */
+export function normalizeSettings(row: Partial<Settings> | undefined): Settings {
+  if (!row) return DEFAULT_SETTINGS;
+  const wh = row.workHours;
+  const okWork = !!wh && isNum(wh.fromMin) && isNum(wh.toMin) && wh.fromMin < wh.toMin && Array.isArray(wh.days);
+  const ep = row.energyProfile;
+  const okEnergy =
+    Array.isArray(ep) && ep.length > 0 && ep.every((p) => p && isNum(p.fromMin) && isNum(p.toMin) && (p.level === 'high' || p.level === 'mid' || p.level === 'low'));
+  return {
+    ...DEFAULT_SETTINGS,
+    ...row,
+    id: 'app',
+    pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...row.pomodoro },
+    workHours: okWork ? wh! : DEFAULT_SETTINGS.workHours,
+    energyProfile: okEnergy ? ep! : DEFAULT_SETTINGS.energyProfile,
+  };
+}
+
 export function useSettings(): Settings {
   const row = useLiveQuery(() => db.settings.get('app'), []);
-  return row ? { ...DEFAULT_SETTINGS, ...row, pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...row.pomodoro } } : DEFAULT_SETTINGS;
+  return normalizeSettings(row);
 }
 
 export async function getSettings(): Promise<Settings> {
-  const row = await db.settings.get('app');
-  return row ? { ...DEFAULT_SETTINGS, ...row, pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...row.pomodoro } } : DEFAULT_SETTINGS;
+  return normalizeSettings(await db.settings.get('app'));
 }
 
 export async function updateSettings(patch: Partial<Omit<Settings, 'id'>>): Promise<void> {

@@ -48,7 +48,7 @@ function useGlobalShortcuts(primaryId?: string) {
       if (ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen || isTyping(document.activeElement)) return;
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
-        if (ui.view === 'focus') ui.setView('today');
+        if (ui.view !== 'today' && ui.view !== 'week') ui.setView('today');
         if (!ui.inboxOpen) ui.toggleInbox();
         setTimeout(() => document.getElementById('quickadd')?.focus(), 0);
       } else if (e.key === 'f' || e.key === 'F') {

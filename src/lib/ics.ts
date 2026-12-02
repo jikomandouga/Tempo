@@ -339,11 +339,14 @@ function handleEvent(props: Prop[], res: ParseResult) {
       ev.rule = r.rule;
       if (r.count) {
         // COUNT → UNTIL: the date of the count-th occurrence (exdates still count, per RFC).
-        const occ = expand(
-          { rule: r.rule, dtstart: startKey, startLocal: '00:00', durationMin: 1, exdates: [] },
-          startKey,
-          shiftKey(startKey, 366 * 5),
-        );
+        // `expand` caps one call at 1000 days, so walk in windows (up to ~10 years).
+        const like = { rule: r.rule, dtstart: startKey, startLocal: '00:00', durationMin: 1, exdates: [] };
+        const occ: ReturnType<typeof expand> = [];
+        for (let from = startKey, w = 0; w < 4 && occ.length < r.count; w++) {
+          const to = shiftKey(from, 900);
+          occ.push(...expand(like, from, to));
+          from = to;
+        }
         const last = occ[Math.min(r.count, occ.length) - 1];
         if (last) ev.rule = { ...r.rule, until: r.rule.until && r.rule.until < last.occ ? r.rule.until : last.occ };
       }

@@ -24,6 +24,9 @@ export interface ImportReport {
 /** Events that ended more than this long ago are not imported (keeps old calendars light). */
 const KEEP_PAST_DAYS = 30;
 
+/** `${id}@tempo` is the UID Tempo's own export gives rows that did not come from a calendar. */
+const nativeId = (uid: string) => (uid.endsWith('@tempo') ? uid.slice(0, -'@tempo'.length) : undefined);
+
 /**
  * Apply parsed events as one undo step. Events are matched by UID, so importing the same
  * calendar again updates instead of duplicating. Calendar events default to fixed blocks.
@@ -39,7 +42,17 @@ export async function importEvents(parsed: ParseResult, now = Date.now()) {
   const regenFrom = Math.max(cutoff, addDays(dayStart(now), -7));
   const [, entry] = await undoableEntry('カレンダーを読み込み', async () => {
     for (const m of masters) {
-      const extra = overrides.filter((o) => o.uid === m.uid).map((o) => o.recurrenceOf!);
+      if (m.rule!.until && m.rule!.until < dateKey(cutoff)) {
+        // A series that ended long ago: same cutoff as single events.
+        report.old++;
+        continue;
+      }
+      const own = nativeId(m.uid);
+      const prev = (await db.recurrences.where('icsUid').equals(m.uid).first()) ?? (own ? await db.recurrences.get(own) : undefined);
+      // A calendar's overrides become standalone blocks, so their dates leave the series.
+      // Tempo's own series keep their edited occurrences in place (matched below), so no exdate.
+      const native = !!prev && !prev.icsUid;
+      const extra = native ? [] : overrides.filter((o) => o.uid === m.uid).map((o) => o.recurrenceOf!);
       const fields = {
         rule: m.rule!,
         dtstart: dateKey(m.start),
@@ -47,9 +60,8 @@ export async function importEvents(parsed: ParseResult, now = Date.now()) {
         durationMin: Math.max(1, Math.round((m.end - m.start) / MIN)),
         tz: localTz(),
         exdates: [...new Set([...(m.exdates ?? []), ...extra])].sort(),
-        template: { title: m.title, kind: m.kind },
+        template: { ...prev?.template, title: m.title, kind: m.kind },
       };
-      const prev = await db.recurrences.where('icsUid').equals(m.uid).first();
       if (prev) {
         // Untouched occurrences are regenerated from the new definition; edited ones stay.
         const occ = await db.blocks.where('recurrenceId').equals(prev.id).toArray();
@@ -70,7 +82,12 @@ export async function importEvents(parsed: ParseResult, now = Date.now()) {
         continue;
       }
       const key = e.recurrenceOf ? `${e.uid}#${e.recurrenceOf}` : e.uid;
-      const prev = await db.blocks.where('icsUid').equals(key).first();
+      const own = nativeId(e.uid);
+      const prev =
+        (await db.blocks.where('icsUid').equals(key).first()) ??
+        // Tempo's own export: native rows have no icsUid, the UID is `${id}@tempo`
+        // (an edited occurrence is exported as the series UID + RECURRENCE-ID).
+        (own ? (e.recurrenceOf ? await db.blocks.where('[recurrenceId+occ]').equals([own, e.recurrenceOf]).first() : await db.blocks.get(own)) : undefined);
       if (prev) {
         await db.blocks.update(prev.id, { title: e.title, start: e.start, end: e.end, kind: e.kind });
         report.updated++;

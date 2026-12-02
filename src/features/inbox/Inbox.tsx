@@ -14,14 +14,15 @@ import { TASK_MIME } from '../schedule/Timeline';
 import { ParsedChips } from '../palette/ParsedChips';
 import { useSettings } from '../../db/settings';
 import { computeFactors, factorFor } from '../schedule/estimate';
+import { plannedMinutes } from '../schedule/planner';
 
 const IMPORTANCE = { 1: '低', 2: '中', 3: '高' } as const;
 
 function TaskItem({ task, factor }: { task: Task; factor: number }) {
   const done = task.status === 'done';
-  // Same rounding as the planner (5-minute steps) so the hint matches what gets placed.
-  const corrected = Math.max(5, Math.ceil((task.estimateMin * factor) / 5) * 5);
-  const showCorrected = !done && Math.abs(corrected - task.estimateMin) >= 5;
+  // Exactly what auto-placement reserves; shown only when the correction changes it.
+  const corrected = plannedMinutes(task.estimateMin, factor);
+  const showCorrected = !done && factor !== 1 && corrected !== plannedMinutes(task.estimateMin, 1);
   return (
     <li
       className={`task ${done ? 'task--done' : ''}`}

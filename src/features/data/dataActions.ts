@@ -6,6 +6,7 @@ import { getSettings } from '../../db/settings';
 import { download, parseICS } from '../../lib/ics';
 import { toast } from '../../store/toast';
 import { undoToast } from '../../store/undoToast';
+import { usePlan } from '../schedule/plan';
 
 const today = () => {
   const d = new Date();
@@ -16,24 +17,25 @@ export async function exportCalendar() {
   const { text, count } = await buildICS();
   if (!count) {
     toast({ message: '書き出す予定がありません' });
-    return;
+    return '書き出す予定がありません';
   }
   download(`tempo-${today()}.ics`, text, 'text/calendar;charset=utf-8');
-  toast({ message: `${count}件の予定をカレンダー形式(.ics)で書き出しました`, tone: 'success' });
+  const message = `${count}件の予定をカレンダー形式(.ics)で書き出しました`;
+  toast({ message, tone: 'success' });
+  return message;
 }
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
-export async function importCalendarFile(file: File) {
-  if (file.size > MAX_BYTES) {
-    toast({ message: 'ファイルが大きすぎます(20MBまで)', tone: 'warn' });
-    return;
-  }
+/**
+ * Returns an error message for the caller to show inline (the settings dialog is modal,
+ * so a toast behind it would be unreachable). On success the undo toast is shown and the
+ * caller closes the dialog so that toast can be used.
+ */
+export async function importCalendarFile(file: File): Promise<{ error: string } | { ok: true }> {
+  if (file.size > MAX_BYTES) return { error: 'ファイルが大きすぎます(20MBまで)' };
   const text = await file.text();
-  if (!/BEGIN:VCALENDAR/i.test(text)) {
-    toast({ message: 'カレンダー(.ics)のファイルではありません', tone: 'warn' });
-    return;
-  }
+  if (!/BEGIN:VCALENDAR/i.test(text)) return { error: 'カレンダー(.ics)のファイルではありません' };
   const parsed = parseICS(text);
   const { report, entry } = await importEvents(parsed);
   const notes: string[] = [];
@@ -42,6 +44,7 @@ export async function importCalendarFile(file: File) {
   if (parsed.skipped.unsupported.length) notes.push(`対応していない繰り返しの${parsed.skipped.unsupported.length}件(最初の1回のみ)`);
   const msg = `カレンダーを読み込みました:追加 ${report.added}件・更新 ${report.updated}件` + (notes.length ? `(読み込まなかったもの:${notes.join('、')})` : '');
   undoToast(msg, entry, 'success');
+  return { ok: true };
 }
 
 export async function downloadBackup() {
@@ -49,7 +52,9 @@ export async function downloadBackup() {
   download(`tempo-backup-${today()}.json`, JSON.stringify(b), 'application/json');
   await markBackedUp(b.exportedAt);
   const s = summarize(b);
-  toast({ message: `バックアップを保存しました(タスク${s.tasks}・予定${s.blocks}・記録${s.sessions})`, tone: 'success' });
+  const message = `バックアップを保存しました(タスク${s.tasks}・予定${s.blocks}・記録${s.sessions})`;
+  toast({ message, tone: 'success' });
+  return message;
 }
 
 /** Restore replaces everything: the caller confirms first (see `readBackupFile`). */
@@ -67,6 +72,7 @@ export async function readBackupFile(file: File) {
 
 export async function applyRestore(b: Awaited<ReturnType<typeof buildBackup>>) {
   await restoreBackup(b);
+  usePlan.getState().close();
   toast({ message: 'バックアップから復元しました', tone: 'success' });
 }
 

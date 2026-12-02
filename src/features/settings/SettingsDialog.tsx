@@ -27,12 +27,20 @@ function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
   const jsonRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const closeSettings = useUI((s) => s.setSettings);
+  // This dialog is modal (top layer, rest of the page inert), so toasts behind it can't be
+  // seen or clicked: results are shown inline, and actions with an undo toast close the dialog.
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
+    setError(null);
+    setStatus(null);
     try {
       await fn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -44,7 +52,7 @@ function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
       <div className="field">
         <span>カレンダー(.ics)</span>
         <span className="btn-row">
-          <button className="btn" disabled={busy} onClick={() => run(exportCalendar)}>
+          <button className="btn" disabled={busy} onClick={() => run(async () => setStatus(await exportCalendar()))}>
             <Icon name="download" size={14} /> 書き出す
           </button>
           <button className="btn" disabled={busy} onClick={() => icsRef.current?.click()}>
@@ -58,7 +66,12 @@ function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (f) void run(() => importCalendarFile(f));
+              if (f)
+                void run(async () => {
+                  const r = await importCalendarFile(f);
+                  if ('error' in r) setError(r.error);
+                  else closeSettings(false);
+                });
             }}
           />
         </span>
@@ -67,7 +80,7 @@ function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
       <div className="field">
         <span>バックアップ(.json)</span>
         <span className="btn-row">
-          <button className="btn" disabled={busy} onClick={() => run(downloadBackup)}>
+          <button className="btn" disabled={busy} onClick={() => run(async () => setStatus(await downloadBackup()))}>
             <Icon name="download" size={14} /> 保存
           </button>
           <button className="btn" disabled={busy} onClick={() => jsonRef.current?.click()}>
@@ -100,6 +113,9 @@ function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
           ⚠ {error}
         </p>
       )}
+      <p className="ok small" role="status">
+        {status ? `✓ ${status}` : ''}
+      </p>
       {pending && (
         <div className="confirm" role="alertdialog" aria-labelledby="restore-title" aria-describedby="restore-desc">
           <strong id="restore-title">このバックアップで置き換えますか?</strong>
@@ -117,12 +133,13 @@ function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
                 run(async () => {
                   await applyRestore(pending.backup);
                   setPending(null);
+                  closeSettings(false);
                 })
               }
             >
               置き換える
             </button>
-            <button className="btn" disabled={busy} onClick={() => run(downloadBackup)}>
+            <button className="btn" disabled={busy} onClick={() => run(async () => setStatus(await downloadBackup()))}>
               先に今のデータを保存
             </button>
             <button className="btn btn--ghost" onClick={() => setPending(null)} autoFocus>
