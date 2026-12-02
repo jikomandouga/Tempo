@@ -1,0 +1,153 @@
+import { useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/db';
+import type { Task } from '../../db/types';
+import { createFromParsed, createTask, deleteTask, toggleTaskDone } from '../../db/actions';
+import { Icon } from '../../design/Icon';
+import { parseQuickInput } from '../../lib/nlparse';
+import { fmtClock, fmtDay, fmtMinutes } from '../../lib/time';
+import { toast } from '../../store/toast';
+import { useUI } from '../../store/ui';
+import { startCountdown } from '../timer/controls';
+import { TASK_MIME } from '../schedule/Timeline';
+import { ParsedChips } from '../palette/ParsedChips';
+
+const IMPORTANCE = { 1: '低', 2: '中', 3: '高' } as const;
+
+function TaskItem({ task }: { task: Task }) {
+  const done = task.status === 'done';
+  return (
+    <li
+      className={`task ${done ? 'task--done' : ''}`}
+      draggable={!done}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(TASK_MIME, task.id);
+        e.dataTransfer.setData('text/plain', task.title);
+        e.dataTransfer.effectAllowed = 'copy';
+      }}
+    >
+      <button className={`check ${done ? 'check--on' : ''}`} onClick={() => toggleTaskDone(task)} aria-label={done ? '未完了に戻す' : '完了にする'} aria-pressed={done}>
+        {done && <Icon name="check" size={12} />}
+      </button>
+      <div className="task__body">
+        <span className="task__title">{task.title}</span>
+        <span className="task__meta">
+          <span className="tag tnum">{fmtMinutes(task.estimateMin)}</span>
+          {task.importance !== 2 && <span className={`tag tag--imp${task.importance}`}>重要度 {IMPORTANCE[task.importance]}</span>}
+          {task.status === 'planned' && <span className="tag tag--planned">配置済み</span>}
+          {task.tags.map((t) => (
+            <span key={t} className="tag">
+              #{t}
+            </span>
+          ))}
+        </span>
+      </div>
+      {!done && (
+        <button className="btn btn--icon btn--ghost" onClick={() => startCountdown(task.title, task.estimateMin, { taskId: task.id })} aria-label={`${task.title} のタイマーを開始`} title="タイマー開始">
+          <Icon name="play" size={14} />
+        </button>
+      )}
+      <button
+        className="btn btn--icon btn--ghost task__del"
+        onClick={async () => {
+          await deleteTask(task.id);
+          toast({ message: `「${task.title}」を削除しました`, action: { label: '元に戻す', run: () => void createTask(task) } });
+        }}
+        aria-label={`${task.title} を削除`}
+      >
+        <Icon name="trash" size={14} />
+      </button>
+    </li>
+  );
+}
+
+export function QuickAdd({ id }: { id?: string }) {
+  const [value, setValue] = useState('');
+  const day = useUI((s) => s.day);
+  const parsed = useMemo(() => (value.trim() ? parseQuickInput(value) : null), [value]);
+
+  const submit = async () => {
+    if (!parsed || (!parsed.title && parsed.startMin == null)) return;
+    // Clear first so text typed during the async write is not merged into this entry.
+    setValue('');
+    const r = await createFromParsed(parsed, day);
+    if (!r) return;
+    if (r.kind === 'block') toast({ message: `${fmtDay(r.block.start)} ${fmtClock(r.block.start)} に「${r.block.title}」を追加しました`, tone: 'success' });
+  };
+
+  return (
+    <form
+      className="quickadd"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <input
+        id={id}
+        className="input"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault();
+        }}
+        placeholder="タスクや予定を追加(N)"
+        aria-label="タスクや予定を追加。例: 資料作成 45分 #仕事 !高 / 会議 15時 30分 !固定"
+        aria-describedby={id ? `${id}-hint` : undefined}
+      />
+      {parsed ? <ParsedChips p={parsed} /> : <p id={id ? `${id}-hint` : undefined} className="hint">例: 資料作成 45分 #仕事 !高 ・ 会議 15時 30分 !固定</p>}
+    </form>
+  );
+}
+
+export function Inbox() {
+  const [showDone, setShowDone] = useState(false);
+  const tasks = useLiveQuery(() => db.tasks.orderBy('updatedAt').reverse().toArray(), []) ?? [];
+  const open = tasks.filter((t) => t.status === 'inbox');
+  const planned = tasks.filter((t) => t.status === 'planned');
+  const done = tasks.filter((t) => t.status === 'done');
+
+  return (
+    <aside className="inbox card" aria-label="Inbox">
+      <h2 className="card__title">
+        <Icon name="inbox" size={16} /> Inbox <span className="count">{open.length}</span>
+      </h2>
+      <QuickAdd id="quickadd" />
+      {open.length === 0 && planned.length === 0 ? (
+        <p className="muted small empty-note">タスクはまだありません。上の欄に書いてEnterで追加し、タイムラインへドラッグして配置します。</p>
+      ) : (
+        <>
+          <ul className="tasks">
+            {open.map((t) => (
+              <TaskItem key={t.id} task={t} />
+            ))}
+          </ul>
+          {planned.length > 0 && (
+            <>
+              <h3 className="subhead">配置済み</h3>
+              <ul className="tasks">
+                {planned.map((t) => (
+                  <TaskItem key={t.id} task={t} />
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+      {done.length > 0 && (
+        <>
+          <button className="subhead subhead--toggle" onClick={() => setShowDone(!showDone)} aria-expanded={showDone}>
+            完了 ({done.length}) {showDone ? '▾' : '▸'}
+          </button>
+          {showDone && (
+            <ul className="tasks">
+              {done.slice(0, 30).map((t) => (
+                <TaskItem key={t.id} task={t} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </aside>
+  );
+}

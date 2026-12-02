@@ -1,0 +1,46 @@
+const PATHS = {
+  play: 'M7 4.5v15l12-7.5z',
+  pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
+  stop: 'M6.5 6.5h11v11h-11z',
+  plus: 'M12 5v14M5 12h14',
+  lock: 'M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13v9h-13z',
+  trash: 'M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13',
+  search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20',
+  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+  auto: 'M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18',
+  inbox: 'M4 13.5 6.5 5h11l2.5 8.5V19H4zM4 13.5h5l1 2h4l1-2h5',
+  focus: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  skip: 'M6 5v14l9-7zM17 5v14',
+  chevL: 'M15 5l-7 7 7 7',
+  chevR: 'M9 5l7 7-7 7',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13.5l1.6 1.2-1.9 3.3-1.9-.7a7 7 0 0 1-2.3 1.3L14.6 21h-3.8l-.3-2.4a7 7 0 0 1-2.3-1.3l-1.9.7-1.9-3.3 1.6-1.2a7 7 0 0 1 0-2.6L4.4 9.7l1.9-3.3 1.9.7a7 7 0 0 1 2.3-1.3l.3-2.4h3.8l.3 2.4a7 7 0 0 1 2.3 1.3l1.9-.7 1.9 3.3-1.6 1.2a7 7 0 0 1 0 2.6z',
+  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5',
+  close: 'M6 6l12 12M18 6 6 18',
+  lap: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 5V2.5M12 13V9',
+  sound: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 18, title }: { name: IconName; size?: number; title?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={name === 'play' || name === 'pause' || name === 'stop' || name === 'skip' ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth={name === 'play' || name === 'pause' || name === 'stop' ? 0 : 1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden={title ? undefined : true}
+      role={title ? 'img' : undefined}
+    >
+      {title && <title>{title}</title>}
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

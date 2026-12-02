@@ -1,0 +1,127 @@
+/* Design tokens (DESIGN.md 4.1). Light is the base; dark redefines the same names. */
+:root {
+  color-scheme: light;
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f1f1ee;
+  --surface-glass: rgba(255, 255, 255, 0.68);
+  --border: #e4e4df;
+  --border-strong: #cfcfc8;
+  --text: #1a1b1e;
+  --text-muted: #6b6e76;
+  --accent: #4f5bd5;
+  --accent-strong: #3e49b8;
+  --accent-soft: #e9ebfb;
+  --on-accent: #ffffff;
+  --break: #0f8a7a;
+  --break-soft: #e0f3f0;
+  --hard: #c2410c;
+  --hard-soft: #fdeee6;
+  --success: #15803d;
+  --warn: #b45309;
+  --danger: #b91c1c;
+  --now: #e5484d;
+  --shadow: 0 1px 2px rgba(20, 20, 30, 0.06), 0 4px 16px rgba(20, 20, 30, 0.06);
+  --shadow-float: 0 10px 40px rgba(20, 20, 40, 0.18);
+  --glass-blur: saturate(160%) blur(16px);
+
+  --font: 'Inter', 'Noto Sans JP', system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+  --fs-hero: 64px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 18px;
+
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 250ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #17181a;
+    --surface: #1f2023;
+    --surface-2: #26272b;
+    --surface-glass: rgba(40, 42, 46, 0.62);
+    --border: #2f3035;
+    --border-strong: #3d3f45;
+    --text: #e8e8ea;
+    --text-muted: #9a9da5;
+    --accent: #8b93f0;
+    --accent-strong: #a3a9f4;
+    --accent-soft: #2a2d4a;
+    --on-accent: #14152a;
+    --break: #4fd1bd;
+    --break-soft: #1b3330;
+    --hard: #f0915a;
+    --hard-soft: #3a2619;
+    --success: #4ade80;
+    --warn: #fbbf24;
+    --danger: #f87171;
+    --now: #ff6b70;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
+    --shadow-float: 0 12px 48px rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #17181a;
+  --surface: #1f2023;
+  --surface-2: #26272b;
+  --surface-glass: rgba(40, 42, 46, 0.62);
+  --border: #2f3035;
+  --border-strong: #3d3f45;
+  --text: #e8e8ea;
+  --text-muted: #9a9da5;
+  --accent: #8b93f0;
+  --accent-strong: #a3a9f4;
+  --accent-soft: #2a2d4a;
+  --on-accent: #14152a;
+  --break: #4fd1bd;
+  --break-soft: #1b3330;
+  --hard: #f0915a;
+  --hard-soft: #3a2619;
+  --success: #4ade80;
+  --warn: #fbbf24;
+  --danger: #f87171;
+  --now: #ff6b70;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
+  --shadow-float: 0 12px 48px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-density='compact'] {
+  --fs-md: 13px;
+  --sp-3: 10px;
+  --sp-4: 12px;
+  --radius: 10px;
+}
+
+/* Motion off: system preference (unless the user forced it on) or user choice. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+:root[data-motion='reduce'] {
+  --dur-fast: 0ms;
+  --dur: 0ms;
+  --dur-slow: 0ms;
+}

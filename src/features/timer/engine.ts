@@ -1,0 +1,248 @@
+/**
+ * Pure timer engine. All functions take `now` explicitly so they are testable
+ * and never depend on tick frequency (DESIGN.md 5.2: endAt is the source of truth).
+ */
+import type { PomodoroConfig, Timer, TimerStep, TimerType } from '../../db/types';
+import { newId } from '../../lib/id';
+import { MIN } from '../../lib/time';
+
+export interface CompletedStep {
+  step: TimerStep;
+  stepIndex: number;
+  start: number;
+  end: number;
+  activeMs: number;
+}
+
+export interface TimerLink {
+  taskId?: string;
+  blockId?: string;
+}
+
+/** Minimum active time for a step to be logged as a TimerSession. */
+export const MIN_SESSION_MS = 60_000;
+
+export function makeTimer(
+  init: { type: TimerType; label: string; steps: TimerStep[]; autoAdvance: boolean } & TimerLink,
+  now: number,
+): Timer {
+  const first = init.steps[0];
+  return {
+    id: newId(),
+    type: init.type,
+    label: init.label,
+    taskId: init.taskId,
+    blockId: init.blockId,
+    state: 'running',
+    createdAt: now,
+    steps: init.steps,
+    stepIndex: 0,
+    autoAdvance: init.autoAdvance,
+    stepStartedAt: now,
+    endAt: first ? now + first.durationMs : undefined,
+    resumedAt: now,
+    elapsedMs: 0,
+    laps: [],
+  };
+}
+
+export function countdown(label: string, ms: number, now: number, link: TimerLink = {}): Timer {
+  return makeTimer({ type: 'countdown', label, steps: [{ label, durationMs: ms, kind: 'work' }], autoAdvance: false, ...link }, now);
+}
+
+export function stopwatch(label: string, now: number, link: TimerLink = {}): Timer {
+  return makeTimer({ type: 'stopwatch', label, steps: [], autoAdvance: false, ...link }, now);
+}
+
+export function pomodoroSteps(cfg: PomodoroConfig): TimerStep[] {
+  const steps: TimerStep[] = [];
+  const sets = Math.max(1, Math.round(cfg.setsBeforeLong));
+  for (let i = 0; i < sets; i++) {
+    steps.push({ label: `作業 ${i + 1}/${sets}`, durationMs: cfg.workMin * MIN, kind: 'work' });
+    steps.push(
+      i < sets - 1
+        ? { label: '短い休憩', durationMs: cfg.shortMin * MIN, kind: 'break' }
+        : { label: '長い休憩', durationMs: cfg.longMin * MIN, kind: 'break' },
+    );
+  }
+  return steps;
+}
+
+export function pomodoro(label: string, cfg: PomodoroConfig, now: number, link: TimerLink = {}): Timer {
+  return makeTimer({ type: 'pomodoro', label, steps: pomodoroSteps(cfg), autoAdvance: cfg.autoAdvance, ...link }, now);
+}
+
+export function intervalSteps(workSec: number, restSec: number, rounds: number): TimerStep[] {
+  const steps: TimerStep[] = [];
+  const n = Math.max(1, Math.round(rounds));
+  for (let i = 0; i < n; i++) {
+    steps.push({ label: `ワーク ${i + 1}/${n}`, durationMs: workSec * 1000, kind: 'work' });
+    if (restSec > 0 && i < n - 1) steps.push({ label: 'レスト', durationMs: restSec * 1000, kind: 'break' });
+  }
+  return steps;
+}
+
+export function interval(label: string, workSec: number, restSec: number, rounds: number, now: number, link: TimerLink = {}): Timer {
+  return makeTimer({ type: 'interval', label, steps: intervalSteps(workSec, restSec, rounds), autoAdvance: true, ...link }, now);
+}
+
+/** Active time spent in the current step (or total, for a stopwatch). */
+export function elapsedMs(t: Timer, now: number): number {
+  const live = t.state === 'running' && t.resumedAt != null ? Math.max(0, now - t.resumedAt) : 0;
+  return t.elapsedMs + live;
+}
+
+export function remainingMs(t: Timer, now: number): number {
+  if (t.type === 'stopwatch') return 0;
+  if (t.state === 'running') return Math.max(0, (t.endAt ?? now) - now);
+  if (t.state === 'paused') return Math.max(0, t.remainingMs ?? 0);
+  return 0;
+}
+
+/** 0..1 progress of the current step. */
+export function progress(t: Timer, now: number): number {
+  if (t.type === 'stopwatch') return 0;
+  if (t.state === 'done') return 1;
+  const e = elapsedMs(t, now);
+  const r = remainingMs(t, now);
+  return e + r > 0 ? e / (e + r) : 0;
+}
+
+export function currentStep(t: Timer): TimerStep | undefined {
+  return t.steps[t.stepIndex];
+}
+
+export function isDue(t: Timer, now: number): boolean {
+  return t.state === 'running' && t.endAt != null && t.endAt <= now;
+}
+
+export function pause(t: Timer, now: number): Timer {
+  if (t.state !== 'running') return t;
+  return {
+    ...t,
+    state: 'paused',
+    remainingMs: t.type === 'stopwatch' ? undefined : Math.max(0, (t.endAt ?? now) - now),
+    endAt: undefined,
+    elapsedMs: elapsedMs(t, now),
+    resumedAt: undefined,
+  };
+}
+
+export function resume(t: Timer, now: number): Timer {
+  if (t.state !== 'paused') return t;
+  return {
+    ...t,
+    state: 'running',
+    endAt: t.type === 'stopwatch' ? undefined : now + (t.remainingMs ?? 0),
+    remainingMs: undefined,
+    resumedAt: now,
+    stepStartedAt: t.stepStartedAt ?? now,
+  };
+}
+
+/** Add time. A finished countdown is re-armed with the extra time. */
+export function extend(t: Timer, ms: number, now: number): Timer {
+  if (t.type === 'stopwatch') return t;
+  if (t.state === 'running') return { ...t, endAt: (t.endAt ?? now) + ms };
+  if (t.state === 'paused') return { ...t, remainingMs: (t.remainingMs ?? 0) + ms };
+  return {
+    ...t,
+    state: 'running',
+    endAt: now + ms,
+    resumedAt: now,
+    stepStartedAt: t.stepStartedAt ?? now,
+    firedAt: undefined,
+  };
+}
+
+export function lap(t: Timer, now: number): Timer {
+  if (t.type !== 'stopwatch' || t.state === 'done') return t;
+  return { ...t, laps: [...t.laps, elapsedMs(t, now)] };
+}
+
+function partialOf(t: Timer, now: number): CompletedStep | undefined {
+  const active = elapsedMs(t, now);
+  if (active <= 0) return undefined;
+  const step = currentStep(t) ?? { label: t.label, durationMs: active, kind: 'work' as const };
+  return { step, stepIndex: t.stepIndex, start: t.stepStartedAt ?? now - active, end: now, activeMs: active };
+}
+
+/** Stop manually: returns the finished timer and the partial step to log (if any). */
+export function stop(t: Timer, now: number): { timer: Timer; partial?: CompletedStep } {
+  if (t.state === 'done') return { timer: t };
+  const partial = partialOf(t, now);
+  return {
+    timer: { ...t, state: 'done', endAt: undefined, remainingMs: undefined, resumedAt: undefined, elapsedMs: elapsedMs(t, now) },
+    partial,
+  };
+}
+
+/** Skip to the next step now (pomodoro/interval). Logs the partial current step. */
+export function skip(t: Timer, now: number): { timer: Timer; partial?: CompletedStep } {
+  if (t.state === 'done' || t.type === 'stopwatch') return { timer: t };
+  const partial = partialOf(t, now);
+  const nextIdx = t.stepIndex + 1;
+  if (nextIdx >= t.steps.length) return stop(t, now);
+  const next = t.steps[nextIdx];
+  return {
+    timer: {
+      ...t,
+      state: 'running',
+      stepIndex: nextIdx,
+      stepStartedAt: now,
+      resumedAt: now,
+      endAt: now + next.durationMs,
+      remainingMs: undefined,
+      elapsedMs: 0,
+      firedAt: undefined,
+    },
+    partial,
+  };
+}
+
+/** Restart from the first step, keeping id/label/links. */
+export function restart(t: Timer, now: number): Timer {
+  const fresh = makeTimer({ type: t.type, label: t.label, steps: t.steps, autoAdvance: t.autoAdvance, taskId: t.taskId, blockId: t.blockId }, now);
+  return { ...fresh, id: t.id, createdAt: t.createdAt };
+}
+
+/**
+ * Advance a due timer. Steps are chained from the previous endAt (not from `now`)
+ * so intervals never drift; if the tab slept through several steps, all are completed.
+ */
+export function advance(t: Timer, now: number): { timer: Timer; completed: CompletedStep[] } {
+  let cur: Timer = t;
+  const completed: CompletedStep[] = [];
+  let guard = 0;
+  while (isDue(cur, now) && guard++ < 1000) {
+    const step = cur.steps[cur.stepIndex];
+    const end = cur.endAt as number;
+    const activeMs = cur.elapsedMs + Math.max(0, end - (cur.resumedAt ?? end));
+    completed.push({ step, stepIndex: cur.stepIndex, start: cur.stepStartedAt ?? end - activeMs, end, activeMs });
+    const nextIdx = cur.stepIndex + 1;
+    if (nextIdx < cur.steps.length) {
+      const next = cur.steps[nextIdx];
+      cur = cur.autoAdvance
+        ? { ...cur, stepIndex: nextIdx, stepStartedAt: end, resumedAt: end, endAt: end + next.durationMs, elapsedMs: 0, firedAt: undefined }
+        : {
+            ...cur,
+            stepIndex: nextIdx,
+            state: 'paused',
+            remainingMs: next.durationMs,
+            endAt: undefined,
+            resumedAt: undefined,
+            stepStartedAt: undefined,
+            elapsedMs: 0,
+            firedAt: now,
+          };
+    } else {
+      cur = { ...cur, state: 'done', endAt: undefined, resumedAt: undefined, elapsedMs: activeMs, firedAt: now };
+    }
+  }
+  return { timer: cur, completed };
+}
+
+/** Whether a completed/partial step should be recorded as a TimerSession. */
+export function isLoggable(c: CompletedStep): boolean {
+  return c.step.kind === 'work' && c.activeMs >= MIN_SESSION_MS;
+}

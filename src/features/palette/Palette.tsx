@@ -1,0 +1,179 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createFromParsed } from '../../db/actions';
+import { updateSettings, useSettings } from '../../db/settings';
+import { parseQuickInput } from '../../lib/nlparse';
+import { fmtClock, fmtDay } from '../../lib/time';
+import { toast } from '../../store/toast';
+import { useUI } from '../../store/ui';
+import * as C from '../timer/controls';
+import { ParsedChips } from './ParsedChips';
+
+interface Command {
+  id: string;
+  label: string;
+  hint?: string;
+  keywords?: string;
+  run: () => unknown;
+}
+
+export function Palette() {
+  const open = useUI((s) => s.paletteOpen);
+  const setOpen = useUI((s) => s.setPalette);
+  if (!open) return null;
+  return <PaletteDialog onClose={() => setOpen(false)} />;
+}
+
+function PaletteDialog({ onClose }: { onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const [idx, setIdx] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const restoreFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
+  const ui = useUI();
+  const settings = useSettings();
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    const el = restoreFocus.current;
+    return () => el?.focus?.();
+  }, []);
+
+  const parsed = useMemo(() => (q.trim() ? parseQuickInput(q) : null), [q]);
+
+  const commands = useMemo<Command[]>(() => {
+    const list: Command[] = [];
+    if (parsed) {
+      if (parsed.startMin != null) {
+        list.push({
+          id: 'add-block',
+          label: `予定を追加: ${parsed.title || '予定'}`,
+          hint: 'Enter',
+          run: async () => {
+            const r = await createFromParsed(parsed, ui.day);
+            if (r?.kind === 'block') {
+              ui.setDay(r.block.start);
+              ui.selectBlock(r.block.id);
+              toast({ message: `${fmtDay(r.block.start)} ${fmtClock(r.block.start)} に追加しました`, tone: 'success' });
+            }
+          },
+        });
+      }
+      if (!parsed.title && parsed.durationMin) {
+        list.push({ id: 'start-n', label: `${parsed.durationMin}分タイマーを開始`, run: () => C.startCountdown('', parsed.durationMin!) });
+      }
+      if (parsed.title && parsed.startMin == null) {
+        list.push({
+          id: 'add-task',
+          label: `タスクを追加: ${parsed.title}`,
+          run: async () => {
+            await createFromParsed(parsed, ui.day);
+            toast({ message: `Inboxに「${parsed.title}」を追加しました`, tone: 'success' });
+          },
+        });
+        list.push({
+          id: 'start-task-timer',
+          label: `「${parsed.title}」のタイマーを${parsed.durationMin ?? 25}分で開始`,
+          run: () => C.startCountdown(parsed.title, parsed.durationMin ?? 25),
+        });
+      }
+    }
+    const statics: Command[] = [
+      { id: 'pomo', label: 'ポモドーロを開始', keywords: 'pomodoro タイマー 集中', run: () => C.startPomodoro() },
+      { id: 'sw', label: 'ストップウォッチを開始', keywords: 'stopwatch 計測', run: () => C.startStopwatch() },
+      ...[5, 15, 25, 50].map((m) => ({ id: `cd${m}`, label: `${m}分タイマーを開始`, keywords: 'countdown タイマー', run: () => C.startCountdown('', m) })),
+      { id: 'today', label: 'Today を表示', keywords: 'today 今日 タイムライン', run: () => (ui.setView('today'), ui.setDay(Date.now())) },
+      { id: 'focus', label: 'Focus モードへ', hint: 'F', keywords: 'focus 集中', run: () => ui.setView('focus') },
+      { id: 'inbox', label: ui.inboxOpen ? 'Inbox を閉じる' : 'Inbox を開く', keywords: 'inbox タスク', run: () => ui.toggleInbox() },
+      { id: 'newtask', label: 'タスクを追加…', hint: 'N', keywords: 'task new', run: () => setTimeout(() => document.getElementById('quickadd')?.focus(), 0) },
+      {
+        id: 'theme',
+        label: `テーマ: ${settings.theme === 'system' ? 'システム' : settings.theme === 'light' ? 'ライト' : 'ダーク'} → 切替`,
+        keywords: 'theme dark light ダーク ライト',
+        run: () => updateSettings({ theme: settings.theme === 'system' ? 'light' : settings.theme === 'light' ? 'dark' : 'system' }),
+      },
+      {
+        id: 'density',
+        label: `表示密度: ${settings.density === 'normal' ? '標準' : 'コンパクト'} → 切替`,
+        keywords: 'density compact 密度',
+        run: () => updateSettings({ density: settings.density === 'normal' ? 'compact' : 'normal' }),
+      },
+      { id: 'settings', label: '設定を開く', keywords: 'settings 設定', run: () => ui.setSettings(true) },
+    ];
+    const needle = q.trim().toLowerCase();
+    const matched = needle ? statics.filter((c) => (c.label + ' ' + (c.keywords ?? '')).toLowerCase().includes(needle)) : statics;
+    return [...list, ...matched];
+  }, [parsed, q, ui, settings]);
+
+  useEffect(() => setIdx(0), [q]);
+
+  const run = async (c?: Command) => {
+    if (!c) return;
+    onClose();
+    await c.run();
+  };
+
+  return (
+    <div className="overlay" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="palette glass" role="dialog" aria-modal="true" aria-label="コマンドパレット">
+        <input
+          ref={inputRef}
+          className="palette__input"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="コマンド、または「会議 15時 30分」「資料作成 45分」「5分」…"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-activedescendant={commands[idx] ? `cmd-${commands[idx].id}` : undefined}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setIdx((i) => Math.min(commands.length - 1, i + 1));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setIdx((i) => Math.max(0, i - 1));
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              void run(commands[idx]);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              onClose();
+            } else if (e.key === 'Tab') {
+              e.preventDefault();
+            }
+          }}
+        />
+        {parsed && <ParsedChips p={parsed} />}
+        <ul id="palette-list" className="palette__list" role="listbox">
+          {commands.length === 0 && <li className="muted small palette__empty">該当するコマンドはありません</li>}
+          {commands.map((c, i) => (
+            <li
+              key={c.id}
+              id={`cmd-${c.id}`}
+              role="option"
+              aria-selected={i === idx}
+              className={`palette__item ${i === idx ? 'is-active' : ''}`}
+              onPointerMove={() => setIdx(i)}
+              onClick={() => void run(c)}
+            >
+              <span>{c.label}</span>
+              {c.hint && <kbd>{c.hint}</kbd>}
+            </li>
+          ))}
+        </ul>
+        <footer className="palette__foot muted small">
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> 選択
+          </span>
+          <span>
+            <kbd>Enter</kbd> 実行
+          </span>
+          <span>
+            <kbd>Esc</kbd> 閉じる
+          </span>
+        </footer>
+      </div>
+    </div>
+  );
+}

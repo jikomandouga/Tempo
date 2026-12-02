@@ -1,0 +1,156 @@
+import { useEffect, useMemo } from 'react';
+import { useSettings } from './db/settings';
+import { setVolume, unlockAudioOnGesture } from './adapters/audio';
+import { Icon } from './design/Icon';
+import { Toasts } from './design/Toasts';
+import { Focus } from './features/focus/Focus';
+import { Inbox } from './features/inbox/Inbox';
+import { Palette } from './features/palette/Palette';
+import { DaySummary } from './features/schedule/DaySummary';
+import { Timeline } from './features/schedule/Timeline';
+import { SettingsDialog } from './features/settings/SettingsDialog';
+import { extendTimer, primaryTimer, togglePause } from './features/timer/controls';
+import { remainingMs } from './features/timer/engine';
+import { useNow, useTimerRuntime, useTimers } from './features/timer/runtime';
+import { timeText, TimerPanel } from './features/timer/TimerPanel';
+import { useUI } from './store/ui';
+
+const isTyping = (el: Element | null) =>
+  !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el as HTMLElement).isContentEditable);
+
+function useGlobalShortcuts(primaryId?: string) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const ui = useUI.getState();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        ui.setPalette(!ui.paletteOpen);
+        return;
+      }
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (ui.paletteOpen || ui.settingsOpen || isTyping(document.activeElement)) return;
+      if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        if (!ui.inboxOpen) ui.toggleInbox();
+        setTimeout(() => document.getElementById('quickadd')?.focus(), 0);
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        ui.setView(ui.view === 'focus' ? 'today' : 'focus');
+      } else if (e.key === 'Escape' && ui.view === 'focus') {
+        ui.setView('today');
+      } else if ((e.key === '+' || e.key === ';') && primaryId) {
+        e.preventDefault();
+        void extendTimer(primaryId, 5);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [primaryId]);
+}
+
+function useAppearance() {
+  const s = useSettings();
+  useEffect(() => {
+    const root = document.documentElement;
+    if (s.theme === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', s.theme);
+    root.setAttribute('data-density', s.density);
+    if (s.reducedMotion === 'system') root.removeAttribute('data-motion');
+    else root.setAttribute('data-motion', s.reducedMotion === 'on' ? 'reduce' : 'full');
+    setVolume(s.volume);
+  }, [s.theme, s.density, s.reducedMotion, s.volume]);
+}
+
+export default function App() {
+  const timers = useTimers();
+  useTimerRuntime(timers);
+  useAppearance();
+
+  const { view, setView, inboxOpen, toggleInbox, setPalette, setSettings, focusTimerId } = useUI();
+  const list = useMemo(() => timers ?? [], [timers]);
+  const anyRunning = list.some((t) => t.state === 'running');
+  const now = useNow(anyRunning);
+  const primary = primaryTimer(list, focusTimerId);
+  useGlobalShortcuts(primary?.id);
+
+  useEffect(() => unlockAudioOnGesture(), []);
+  useEffect(() => {
+    void navigator.storage?.persist?.().catch(() => undefined);
+  }, []);
+
+  // Space toggles the timer in Focus view.
+  useEffect(() => {
+    if (view !== 'focus' || !primary) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key === ' ' && !isTyping(document.activeElement) && !(document.activeElement instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        void togglePause(primary);
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [view, primary]);
+
+  // Peripheral status: remaining time in the tab title.
+  const title = primary && primary.state !== 'done' ? `${primary.state === 'paused' ? '⏸' : '▶'} ${timeText(primary, now).replace(/\.\d$/, '')} ${primary.label} — Tempo` : 'Tempo';
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  // Screen-reader announcement once per minute (not every second).
+  const srText = primary && primary.state === 'running' && primary.type !== 'stopwatch' ? `${primary.label} 残り${Math.ceil(remainingMs(primary, now) / 60_000)}分` : '';
+
+  return (
+    <div className={`app view-${view}`}>
+      <header className="topbar">
+        <div className="brand">
+          <img src="/icon.svg" alt="" width={24} height={24} />
+          <span>Tempo</span>
+        </div>
+        <nav className="tabs" aria-label="画面">
+          <button className={`tab ${view === 'today' ? 'is-on' : ''}`} aria-current={view === 'today' ? 'page' : undefined} onClick={() => setView('today')}>
+            Today
+          </button>
+          <button className={`tab ${view === 'focus' ? 'is-on' : ''}`} aria-current={view === 'focus' ? 'page' : undefined} onClick={() => setView('focus')}>
+            Focus <kbd>F</kbd>
+          </button>
+        </nav>
+        <button className="search" onClick={() => setPalette(true)} aria-label="コマンドパレットを開く (Ctrl+K)">
+          <Icon name="search" size={16} />
+          <span>検索・コマンド・クイック追加</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <div className="topbar__right">
+          {view === 'today' && (
+            <button className={`btn btn--ghost btn--icon ${inboxOpen ? 'is-on' : ''}`} onClick={toggleInbox} aria-pressed={inboxOpen} aria-label="Inboxの表示切替">
+              <Icon name="inbox" />
+            </button>
+          )}
+          <button className="btn btn--ghost btn--icon" onClick={() => setSettings(true)} aria-label="設定">
+            <Icon name="gear" />
+          </button>
+        </div>
+      </header>
+
+      {view === 'focus' ? (
+        <Focus timers={list} now={now} />
+      ) : (
+        <main className={`bento ${inboxOpen ? '' : 'bento--noinbox'}`}>
+          {inboxOpen && <Inbox />}
+          <Timeline now={now} timers={list} />
+          <div className="side">
+            <TimerPanel timers={list} now={now} />
+            <DaySummary now={now} />
+          </div>
+        </main>
+      )}
+
+      <div className="sr-only" aria-live="polite">
+        {srText}
+      </div>
+      <Palette />
+      <SettingsDialog />
+      <Toasts />
+    </div>
+  );
+}
