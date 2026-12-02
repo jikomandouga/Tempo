@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { dayStart } from '../lib/time';
 
-export type View = 'today' | 'focus';
+export type View = 'today' | 'week' | 'focus';
 
 interface UIState {
   view: View;
@@ -9,6 +9,7 @@ interface UIState {
   inboxOpen: boolean;
   paletteOpen: boolean;
   settingsOpen: boolean;
+  shutdownOpen: boolean;
   selectedBlockId?: string;
   editingBlockId?: string;
   focusTimerId?: string;
@@ -17,9 +18,12 @@ interface UIState {
   toggleInbox: () => void;
   setPalette: (open: boolean) => void;
   setSettings: (open: boolean) => void;
+  setShutdown: (open: boolean) => void;
   selectBlock: (id?: string) => void;
   editBlock: (id?: string) => void;
   setFocusTimer: (id?: string) => void;
+  /** Show a block in Today (switching day/view), optionally starting its title edit. */
+  openBlock: (id: string, start: number, edit?: boolean) => void;
 }
 
 const readInbox = () => {
@@ -36,6 +40,7 @@ export const useUI = create<UIState>((set) => ({
   inboxOpen: readInbox(),
   paletteOpen: false,
   settingsOpen: false,
+  shutdownOpen: false,
   setView: (view) => set({ view }),
   setDay: (d) => set({ day: dayStart(d), selectedBlockId: undefined, editingBlockId: undefined }),
   toggleInbox: () =>
@@ -49,9 +54,11 @@ export const useUI = create<UIState>((set) => ({
     }),
   setPalette: (paletteOpen) => set({ paletteOpen }),
   setSettings: (settingsOpen) => set({ settingsOpen }),
+  setShutdown: (shutdownOpen) => set({ shutdownOpen }),
   selectBlock: (selectedBlockId) => set({ selectedBlockId }),
   // Starting an edit selects the block; ending one (undefined) leaves the selection alone,
   // so a blur caused by clicking another block doesn't override that new selection.
   editBlock: (editingBlockId) => set(editingBlockId ? { editingBlockId, selectedBlockId: editingBlockId } : { editingBlockId: undefined }),
   setFocusTimer: (focusTimerId) => set({ focusTimerId }),
+  openBlock: (id, start, edit = false) => set({ view: 'today', day: dayStart(start), selectedBlockId: id, editingBlockId: edit ? id : undefined }),
 }));

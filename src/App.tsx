@@ -9,6 +9,12 @@ import { Palette } from './features/palette/Palette';
 import { DaySummary } from './features/schedule/DaySummary';
 import { Timeline } from './features/schedule/Timeline';
 import { SettingsDialog } from './features/settings/SettingsDialog';
+import { usePlan } from './features/schedule/plan';
+import { PlanPanel } from './features/schedule/PlanPanel';
+import { Shutdown } from './features/schedule/Shutdown';
+import { Week } from './features/schedule/Week';
+import { useHistory } from './db/history';
+import { redoWithToast, undoWithToast } from './store/undoToast';
 import { extendTimer, primaryTimer, togglePause } from './features/timer/controls';
 import { remainingMs } from './features/timer/engine';
 import { useNow, useTimerRuntime, useTimers } from './features/timer/runtime';
@@ -22,20 +28,35 @@ function useGlobalShortcuts(primaryId?: string) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const ui = useUI.getState();
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         ui.setPalette(!ui.paletteOpen);
         return;
       }
-      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (ui.paletteOpen || ui.settingsOpen || isTyping(document.activeElement)) return;
+      // Global undo/redo — text fields keep their own native undo; dialogs block it.
+      if (mod && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+        if (e.isComposing || isTyping(document.activeElement) || ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen) return;
+        e.preventDefault();
+        if (e.key.toLowerCase() === 'y' || e.shiftKey) void redoWithToast();
+        else void undoWithToast();
+        return;
+      }
+      if (e.isComposing || mod || e.altKey) return;
+      if (ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen || isTyping(document.activeElement)) return;
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
+        if (ui.view === 'focus') ui.setView('today');
         if (!ui.inboxOpen) ui.toggleInbox();
         setTimeout(() => document.getElementById('quickadd')?.focus(), 0);
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         ui.setView(ui.view === 'focus' ? 'today' : 'focus');
+      } else if (e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        ui.setView(ui.view === 'week' ? 'today' : 'week');
+      } else if (e.key === 'Escape' && usePlan.getState().result) {
+        usePlan.getState().close();
       } else if (e.key === 'Escape' && ui.view === 'focus') {
         ui.setView('today');
       } else if ((e.key === '+' || e.key === ';') && primaryId) {
@@ -67,6 +88,8 @@ export default function App() {
   useAppearance();
 
   const { view, setView, inboxOpen, toggleInbox, setPalette, setSettings, focusTimerId } = useUI();
+  const undoTop = useHistory((s) => s.undo.at(-1)?.label);
+  const redoTop = useHistory((s) => s.redo.at(-1)?.label);
   const list = useMemo(() => timers ?? [], [timers]);
   const anyRunning = list.some((t) => t.state === 'running');
   const now = useNow(anyRunning);
@@ -113,6 +136,9 @@ export default function App() {
           <button className={`tab ${view === 'today' ? 'is-on' : ''}`} aria-current={view === 'today' ? 'page' : undefined} onClick={() => setView('today')}>
             Today
           </button>
+          <button className={`tab ${view === 'week' ? 'is-on' : ''}`} aria-current={view === 'week' ? 'page' : undefined} onClick={() => setView('week')}>
+            Week <kbd>W</kbd>
+          </button>
           <button className={`tab ${view === 'focus' ? 'is-on' : ''}`} aria-current={view === 'focus' ? 'page' : undefined} onClick={() => setView('focus')}>
             Focus <kbd>F</kbd>
           </button>
@@ -123,7 +149,13 @@ export default function App() {
           <kbd>Ctrl K</kbd>
         </button>
         <div className="topbar__right">
-          {view === 'today' && (
+          <button className="btn btn--ghost btn--icon" onClick={() => void undoWithToast()} disabled={!undoTop} aria-label={undoTop ? `元に戻す: ${undoTop} (Ctrl+Z)` : '元に戻す (Ctrl+Z)'} title={undoTop ? `元に戻す: ${undoTop} (Ctrl+Z)` : '元に戻す (Ctrl+Z)'}>
+            <Icon name="undo" />
+          </button>
+          <button className="btn btn--ghost btn--icon" onClick={() => void redoWithToast()} disabled={!redoTop} aria-label={redoTop ? `やり直す: ${redoTop} (Ctrl+Shift+Z)` : 'やり直す (Ctrl+Shift+Z)'} title={redoTop ? `やり直す: ${redoTop} (Ctrl+Shift+Z)` : 'やり直す (Ctrl+Shift+Z)'}>
+            <Icon name="redo" />
+          </button>
+          {view !== 'focus' && (
             <button className={`btn btn--ghost btn--icon ${inboxOpen ? 'is-on' : ''}`} onClick={toggleInbox} aria-pressed={inboxOpen} aria-label="Inboxの表示切替">
               <Icon name="inbox" />
             </button>
@@ -136,6 +168,11 @@ export default function App() {
 
       {view === 'focus' ? (
         <Focus timers={list} now={now} />
+      ) : view === 'week' ? (
+        <main className={`bento bento--week ${inboxOpen ? '' : 'bento--noinbox'}`}>
+          {inboxOpen && <Inbox />}
+          <Week now={now} />
+        </main>
       ) : (
         <main className={`bento ${inboxOpen ? '' : 'bento--noinbox'}`}>
           {inboxOpen && <Inbox />}
@@ -150,8 +187,10 @@ export default function App() {
       <div className="sr-only" aria-live="polite">
         {srText}
       </div>
+      {view !== 'focus' && <PlanPanel />}
       <Palette />
       <SettingsDialog />
+      <Shutdown />
       <Toasts />
     </div>
   );

@@ -111,7 +111,12 @@ export const togglePause = (t: Timer) => {
   unlockAudio();
   return mutateTimer(t.id, (cur, now) => (cur.state === 'running' ? E.pause(cur, now) : cur.state === 'paused' ? E.resume(cur, now) : cur));
 };
-export const extendTimer = (id: string, minutes: number) => mutateTimer(id, (t, now) => E.extend(t, minutes * MIN, now));
+export const extendTimer = async (id: string, minutes: number) => {
+  const t = await mutateTimer(id, (t, now) => E.extend(t, minutes * MIN, now));
+  // Running over the planned block: offer to push the rest of the day down.
+  if (t?.blockId) void import('../schedule/push').then((m) => m.offerPushForTimer(id));
+  return t;
+};
 export const stopTimer = (id: string) => mutateTimer(id, E.stop);
 export const skipStep = (id: string) => mutateTimer(id, E.skip);
 export const lapTimer = (id: string) => mutateTimer(id, E.lap);

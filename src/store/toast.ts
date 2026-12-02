@@ -6,6 +6,8 @@ export interface Toast {
   tone?: 'info' | 'success' | 'warn';
   action?: { label: string; run: () => void };
   ttl?: number;
+  /** A new toast with the same key replaces the old one (no stacking of stale offers). */
+  key?: string;
 }
 
 interface ToastState {
@@ -20,7 +22,7 @@ export const useToasts = create<ToastState>((set, get) => ({
   toasts: [],
   push: (t) => {
     const id = ++seq;
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { ...t, id }] }));
+    set((s) => ({ toasts: [...s.toasts.filter((x) => !t.key || x.key !== t.key).slice(-3), { ...t, id }] }));
     const ttl = t.ttl ?? (t.action ? 10_000 : 5000);
     if (ttl > 0) setTimeout(() => get().dismiss(id), ttl);
   },

@@ -10,6 +10,12 @@ export const DEFAULT_SETTINGS: Settings = {
   pomodoro: { workMin: 25, shortMin: 5, longMin: 15, setsBeforeLong: 4, autoAdvance: true },
   volume: 0.5,
   dayStartHour: 7,
+  workHours: { fromMin: 9 * 60, toMin: 18 * 60, days: [1, 2, 3, 4, 5] },
+  energyProfile: [
+    { fromMin: 0, toMin: 12 * 60, level: 'high' },
+    { fromMin: 12 * 60, toMin: 15 * 60, level: 'low' },
+    { fromMin: 15 * 60, toMin: 24 * 60, level: 'mid' },
+  ],
 };
 
 export function useSettings(): Settings {

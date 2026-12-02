@@ -1312,8 +1312,322 @@ kbd {
   border-left-color: var(--warn);
 }
 
+/* ---------- P2: tools, recurrence, proposals, week ---------- */
+.timeline__head {
+  flex-wrap: wrap;
+}
+.timeline__tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.block svg {
+  flex: none;
+}
+.block--menu {
+  overflow: visible;
+  z-index: 6;
+}
+.block--leaving {
+  opacity: 0.35;
+  outline: 1px dashed var(--text-muted);
+}
+.block--proposal {
+  left: 2px;
+  right: 2px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--break) 14%, transparent);
+  border: 1.5px dashed var(--break);
+  border-left-width: 3px;
+  z-index: 3;
+  animation: ghost-in var(--dur-slow) var(--ease);
+}
+.block--proposal .block__row svg {
+  color: var(--break);
+}
+@keyframes ghost-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* popover menu (repeat) */
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 4px;
+  min-width: 220px;
+  padding: 6px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-float);
+  border: 1px solid var(--border);
+  z-index: 20;
+  cursor: default;
+  font-size: var(--fs-sm);
+}
+.block--short .menu,
+.block--week .menu {
+  top: 100%;
+}
+.menu__note {
+  padding: 4px 8px 6px;
+}
+.menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  color: var(--text);
+}
+.menu__item:hover,
+.menu__item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+.menu__item--danger {
+  color: var(--danger);
+}
+.menu hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+
+/* auto-schedule review panel */
+.plan {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  padding: var(--sp-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-float);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  animation: ghost-in var(--dur-slow) var(--ease);
+}
+.plan:focus {
+  outline: none;
+}
+.plan__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.plan__head h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-lg);
+}
+.plan__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.plan__item label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.plan__item label:hover {
+  background: var(--surface-2);
+}
+.plan__item input {
+  margin-top: 3px;
+}
+.plan__item.is-off .plan__body {
+  opacity: 0.5;
+}
+.plan__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.plan__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.plan__extra h3 {
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+.plan__extra ul {
+  padding-left: 1.2em;
+}
+.plan__foot {
+  display: flex;
+  gap: var(--sp-2);
+  justify-content: flex-end;
+  padding-top: var(--sp-2);
+}
+.tag--move {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.tag--new {
+  background: var(--break-soft);
+  color: var(--break);
+}
+.warn {
+  color: var(--warn);
+}
+
+/* shutdown */
+.shutdown__stats {
+  display: flex;
+  gap: var(--sp-5);
+  font-size: var(--fs-md);
+}
+.shutdown__stats strong {
+  font-size: var(--fs-xl);
+}
+.shutdown__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--sp-2);
+}
+.shutdown__list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shutdown__task {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.shutdown__name {
+  font-weight: 600;
+}
+.shutdown__acts {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.time-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.time-range .input {
+  width: 7.5em;
+}
+
+/* week */
+.bento--week {
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+.bento--week.bento--noinbox {
+  grid-template-columns: minmax(0, 1fr);
+}
+.week {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.week__days {
+  display: grid;
+  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
+  padding-right: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.week__day:hover {
+  background: var(--surface-2);
+}
+.week__day.is-sun {
+  color: var(--danger);
+}
+.week__day.is-sat {
+  color: var(--accent);
+}
+.week__wd {
+  font-size: 11px;
+}
+.week__date {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.week__day.is-today .week__date {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.week__body {
+  position: relative;
+  display: grid;
+  grid-template-columns: 52px 1fr;
+}
+.week__grid {
+  position: relative;
+  margin-right: 8px;
+  touch-action: none;
+  cursor: cell;
+}
+.week__grid:focus-visible {
+  outline-offset: -2px;
+}
+.week__col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border);
+  background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+}
+.week__col.is-today {
+  background-color: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+.block--week {
+  padding: 2px 5px;
+  font-size: 12px;
+}
+.block--week .block__actions {
+  top: auto;
+  bottom: 2px;
+}
+.week .nowline::before {
+  left: -5px;
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) {
+  .bento--week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bento--week .inbox {
+    max-height: 30vh;
+  }
   .bento,
   .bento--noinbox {
     grid-template-columns: minmax(0, 1fr) 320px;
@@ -1350,8 +1664,27 @@ kbd {
   .bento .inbox {
     max-height: none;
   }
-  .timeline {
-    height: 65vh;
+  .timeline,
+  .week {
+    height: 70vh;
+  }
+  .timeline__tools {
+    margin-left: 0;
+    width: 100%;
+  }
+  .week__days,
+  .week__body {
+    grid-template-columns: 34px repeat(7, minmax(0, 1fr));
+  }
+  .week__body {
+    grid-template-columns: 34px 1fr;
+  }
+  .week .hour span {
+    right: 4px;
+    font-size: 10px;
+  }
+  .block--week .block__time {
+    display: none;
   }
   .side {
     overflow: visible;

@@ -1,3 +1,5 @@
+import type { RRule } from '../lib/recurrence';
+
 export type ID = string;
 export type EpochMs = number;
 export type Energy = 'high' | 'mid' | 'low';
@@ -27,6 +29,27 @@ export interface Block {
   tz: string;
   kind: 'hard' | 'flex';
   source: 'user' | 'auto' | 'ics';
+  /** Set on an occurrence of a recurring series. */
+  recurrenceId?: ID;
+  /** The occurrence's local date ('YYYY-MM-DD'); unique per series. */
+  occ?: string;
+}
+
+/** A recurring series. Occurrences are materialized as Blocks (recurrenceId + occ). */
+export interface Recurrence {
+  id: ID;
+  rule: RRule;
+  /** Local date of the first occurrence, 'YYYY-MM-DD'. */
+  dtstart: string;
+  /** Wall-clock start 'HH:mm' (stays the same across DST). */
+  startLocal: string;
+  durationMin: number;
+  tz: string;
+  /** Dates whose occurrence was deleted. */
+  exdates: string[];
+  /** No taskId: a task has one status, so occurrences must not share it. */
+  template: { title: string; kind: Block['kind'] };
+  createdAt: EpochMs;
 }
 
 export type TimerType = 'countdown' | 'stopwatch' | 'pomodoro' | 'interval';
@@ -112,4 +135,8 @@ export interface Settings {
   pomodoro: PomodoroConfig;
   volume: number;
   dayStartHour: number;
+  /** Where auto-scheduling may place work. */
+  workHours: { fromMin: number; toMin: number; days: number[] };
+  /** Energy level by time of day (used to match tasks to slots). */
+  energyProfile: { fromMin: number; toMin: number; level: Energy }[];
 }

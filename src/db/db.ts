@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Block, Settings, Task, Timer, TimerPreset, TimerSession } from './types';
+import type { Block, Recurrence, Settings, Task, Timer, TimerPreset, TimerSession } from './types';
 
 export class TempoDB extends Dexie {
   tasks!: EntityTable<Task, 'id'>;
@@ -8,6 +8,7 @@ export class TempoDB extends Dexie {
   sessions!: EntityTable<TimerSession, 'id'>;
   settings!: EntityTable<Settings, 'id'>;
   presets!: EntityTable<TimerPreset, 'id'>;
+  recurrences!: EntityTable<Recurrence, 'id'>;
 
   constructor() {
     super('tempo');
@@ -21,6 +22,11 @@ export class TempoDB extends Dexie {
     });
     // v2: saved timers / timer sets.
     this.version(2).stores({ presets: 'id, order' });
+    // v3: recurring series; occurrences are blocks keyed by [recurrenceId+occ].
+    this.version(3).stores({
+      blocks: 'id, start, taskId, recurrenceId, [recurrenceId+occ]',
+      recurrences: 'id',
+    });
   }
 }
 

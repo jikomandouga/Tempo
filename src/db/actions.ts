@@ -1,10 +1,14 @@
 /** Write operations. UI calls these; reads go through useLiveQuery. */
 import { db } from './db';
+import { undoable, undoableEntry } from './history';
 import type { Block, Task, Timer, TimerPreset, TimerSpec } from './types';
 import { newId } from '../lib/id';
 import { addDays, atMinute, dayStart, localTz, MIN } from '../lib/time';
 import type { Parsed } from '../lib/nlparse';
 import { type CompletedStep, isLoggable } from '../features/timer/engine';
+
+// Schedule writes (tasks / blocks / recurrences) are recorded for global Undo via `undoable`.
+// Functions return the undo entry where the UI offers a "元に戻す" toast for that exact step.
 
 // ---------- tasks ----------
 
@@ -22,24 +26,25 @@ export async function createTask(init: Partial<Task> & { title: string }): Promi
     updatedAt: now,
     ...init,
   };
-  await db.tasks.add(task);
+  await undoable('タスクを追加', () => db.tasks.add(task));
   return task;
 }
 
 export async function updateTask(id: string, patch: Partial<Task>) {
-  await db.tasks.update(id, { ...patch, updatedAt: Date.now() });
+  await undoable('タスクを変更', () => db.tasks.update(id, { ...patch, updatedAt: Date.now() }));
 }
 
 export async function deleteTask(id: string) {
-  await db.transaction('rw', db.tasks, db.blocks, async () => {
+  const [, entry] = await undoableEntry('タスクを削除', async () => {
     await db.blocks.where('taskId').equals(id).modify({ taskId: undefined });
     await db.tasks.delete(id);
   });
+  return entry;
 }
 
 export async function toggleTaskDone(task: Task) {
   // Re-read inside the transaction so a stale UI copy never decides the new status.
-  await db.transaction('rw', db.tasks, db.blocks, async () => {
+  await undoable(task.status === 'done' ? 'タスクを未完了に戻す' : 'タスクを完了', async () => {
     const cur = await db.tasks.get(task.id);
     if (!cur) return;
     let status: Task['status'] = 'done';
@@ -51,60 +56,151 @@ export async function toggleTaskDone(task: Task) {
   });
 }
 
-// ---------- blocks ----------
-
-export async function createBlock(init: Omit<Block, 'id' | 'tz' | 'source' | 'kind'> & Partial<Block>): Promise<Block> {
-  const block: Block = { id: newId(), tz: localTz(), source: 'user', kind: 'flex', ...init };
-  await db.transaction('rw', db.blocks, db.tasks, async () => {
-    await db.blocks.add(block);
-    if (block.taskId) {
-      const task = await db.tasks.get(block.taskId);
-      if (task && task.status === 'inbox') await db.tasks.update(task.id, { status: 'planned', updatedAt: Date.now() });
+/** Shutdown: move an unfinished task back to the inbox / drop it (its future blocks are removed). */
+export async function settleTask(id: string, to: 'inbox' | 'dropped' | 'tomorrow', tomorrowStart?: number) {
+  const label = to === 'dropped' ? 'タスクをやめる' : to === 'inbox' ? 'タスクをInboxへ戻す' : 'タスクを明日へ';
+  await undoable(label, async () => {
+    const t = await db.tasks.get(id);
+    if (!t) return;
+    const now = Date.now();
+    // Remaining time for this task: future blocks go, an in-progress block ends now.
+    const rest = await db.blocks
+      .where('taskId')
+      .equals(id)
+      .filter((b) => b.end > now)
+      .toArray();
+    for (const b of rest) {
+      if (b.start < now) await db.blocks.update(b.id, { end: now });
+      else await db.blocks.delete(b.id);
+    }
+    if (to === 'tomorrow' && tomorrowStart != null) {
+      await addBlock({ title: t.title, taskId: t.id, start: tomorrowStart, end: tomorrowStart + t.estimateMin * MIN });
+      await db.tasks.update(id, { status: 'planned', updatedAt: now });
+    } else {
+      await db.tasks.update(id, { status: to === 'dropped' ? 'dropped' : 'inbox', updatedAt: now });
     }
   });
+}
+
+// ---------- blocks ----------
+
+type BlockInit = Omit<Block, 'id' | 'tz' | 'source' | 'kind'> & Partial<Block>;
+
+/** Inside a transaction: add a block and mark its task planned. */
+async function addBlock(init: BlockInit): Promise<Block> {
+  const block: Block = { id: newId(), tz: localTz(), source: 'user', kind: 'flex', ...init };
+  await db.blocks.add(block);
+  if (block.taskId) {
+    const task = await db.tasks.get(block.taskId);
+    if (task && task.status === 'inbox') await db.tasks.update(task.id, { status: 'planned', updatedAt: Date.now() });
+  }
   return block;
 }
 
-export async function updateBlock(id: string, patch: Partial<Block>) {
-  await db.blocks.update(id, patch);
+export async function createBlock(init: BlockInit): Promise<Block> {
+  return undoable('予定を追加', () => addBlock(init));
+}
+
+export async function updateBlock(id: string, patch: Partial<Block>, label = '予定を変更') {
+  await undoable(label, () => db.blocks.update(id, patch), { coalesce: `upd:${id}:${Object.keys(patch).join()}` });
 }
 
 /**
  * Move/resize relative to the *stored* block (not possibly-stale UI state),
  * so rapid key repeats compose correctly. End never goes below start + minMs.
+ * Rapid repeats coalesce into one undo step.
  */
 export async function nudgeBlock(id: string, dStart: number, dEnd: number, minMs = 15 * MIN) {
-  await db.transaction('rw', db.blocks, async () => {
-    const b = await db.blocks.get(id);
-    if (!b) return;
-    const start = b.start + dStart;
-    const end = Math.max(start + minMs, b.end + dEnd);
-    await db.blocks.update(id, { start, end });
-  });
+  await undoable(
+    dStart ? '予定を移動' : '予定の長さを変更',
+    async () => {
+      const b = await db.blocks.get(id);
+      if (!b) return;
+      const start = b.start + dStart;
+      const end = Math.max(start + minMs, b.end + dEnd);
+      await db.blocks.update(id, { start, end });
+    },
+    { coalesce: `nudge:${id}:${dStart ? 'move' : 'size'}` },
+  );
+}
+
+/** Set absolute times (drag in week view). */
+export async function setBlockTimes(id: string, start: number, end: number) {
+  await undoable('予定を移動', () => db.blocks.update(id, { start, end }));
 }
 
 export async function toggleBlockKind(id: string) {
-  await db.transaction('rw', db.blocks, async () => {
+  await undoable('固定の切替', async () => {
     const b = await db.blocks.get(id);
     if (b) await db.blocks.update(id, { kind: b.kind === 'hard' ? 'flex' : 'hard' });
   });
 }
 
+/** Delete one block (for an occurrence of a series: only this date, recorded as an exception). */
 export async function deleteBlock(id: string) {
-  await db.transaction('rw', db.blocks, db.tasks, async () => {
+  const [, entry] = await undoableEntry('予定を削除', async () => {
     const block = await db.blocks.get(id);
+    if (!block) return;
     await db.blocks.delete(id);
-    if (block?.taskId) {
+    if (block.recurrenceId && block.occ) {
+      const r = await db.recurrences.get(block.recurrenceId);
+      if (r && !r.exdates.includes(block.occ)) await db.recurrences.update(r.id, { exdates: [...r.exdates, block.occ] });
+    }
+    if (block.taskId) {
       const rest = await db.blocks.where('taskId').equals(block.taskId).count();
       const task = await db.tasks.get(block.taskId);
       if (!rest && task?.status === 'planned') await db.tasks.update(task.id, { status: 'inbox', updatedAt: Date.now() });
     }
   });
+  return entry;
 }
 
 /** Schedule a task on the timeline at the given time. */
 export async function scheduleTask(task: Task, start: number) {
-  return createBlock({ title: task.title, taskId: task.id, start, end: start + task.estimateMin * MIN });
+  return undoable('タスクを配置', () => addBlock({ title: task.title, taskId: task.id, start, end: start + task.estimateMin * MIN }));
+}
+
+/** Move several blocks at once (push-down). */
+export async function moveBlocks(label: string, moves: { id: string; start: number; end: number }[], extra?: { id: string; end: number }) {
+  return undoable(label, async () => {
+    if (extra) await db.blocks.update(extra.id, { end: extra.end });
+    for (const m of moves) await db.blocks.update(m.id, { start: m.start, end: m.end });
+  });
+}
+
+export interface PlanApply {
+  moves: { blockId: string; prev: { start: number; end: number }; start: number; end: number }[];
+  creates: { taskId: string; title: string; start: number; end: number }[];
+}
+
+/**
+ * Apply (part of) an auto-schedule proposal as one undo step. Items whose block / task
+ * changed since the proposal was made are skipped (counted in `skipped`).
+ */
+export async function applyPlan(p: PlanApply) {
+  let applied = 0;
+  let skipped = 0;
+  const [, entry] = await undoableEntry('おまかせ配置', async () => {
+    for (const m of p.moves) {
+      const b = await db.blocks.get(m.blockId);
+      if (!b || b.start !== m.prev.start || b.end !== m.prev.end) {
+        skipped++;
+        continue;
+      }
+      await db.blocks.update(m.blockId, { start: m.start, end: m.end });
+      applied++;
+    }
+    for (const c of p.creates) {
+      const t = await db.tasks.get(c.taskId);
+      if (!t || t.status === 'done' || t.status === 'dropped') {
+        skipped++;
+        continue;
+      }
+      await addBlock({ title: c.title, taskId: c.taskId, start: c.start, end: c.end, source: 'auto' });
+      applied++;
+    }
+  });
+  return { entry, applied, skipped };
 }
 
 // ---------- quick input ----------

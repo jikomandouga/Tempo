@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import type { Task } from '../../db/types';
-import { createFromParsed, createTask, deleteTask, toggleTaskDone } from '../../db/actions';
+import { createFromParsed, deleteTask, toggleTaskDone } from '../../db/actions';
+import { undoToast } from '../../store/undoToast';
 import { Icon } from '../../design/Icon';
 import { parseQuickInput } from '../../lib/nlparse';
 import { fmtClock, fmtDay, fmtMinutes } from '../../lib/time';
@@ -50,8 +51,8 @@ function TaskItem({ task }: { task: Task }) {
       <button
         className="btn btn--icon btn--ghost task__del"
         onClick={async () => {
-          await deleteTask(task.id);
-          toast({ message: `「${task.title}」を削除しました`, action: { label: '元に戻す', run: () => void createTask(task) } });
+          const entry = await deleteTask(task.id);
+          undoToast(`「${task.title}」を削除しました`, entry);
         }}
         aria-label={`${task.title} を削除`}
       >

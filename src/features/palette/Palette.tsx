@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createFromParsed } from '../../db/actions';
 import { updateSettings, useSettings } from '../../db/settings';
 import { parseQuickInput } from '../../lib/nlparse';
-import { fmtClock, fmtDay } from '../../lib/time';
+import { addDays, dayStart, fmtClock, fmtDay } from '../../lib/time';
+import { redoWithToast, undoWithToast } from '../../store/undoToast';
+import { proposePlan } from '../schedule/plan';
+import { weekStart } from '../schedule/Week';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import * as C from '../timer/controls';
@@ -94,7 +97,23 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       { id: 'sw', label: 'ストップウォッチを開始', keywords: 'stopwatch 計測', run: () => C.startStopwatch() },
       ...[5, 15, 25, 50].map((m) => ({ id: `cd${m}`, label: `${m}分タイマーを開始`, keywords: 'countdown タイマー', run: () => C.startCountdown('', m) })),
       { id: 'today', label: 'Today を表示', keywords: 'today 今日 タイムライン', run: () => (ui.setView('today'), ui.setDay(Date.now())) },
+      { id: 'week', label: 'Week を表示', hint: 'W', keywords: 'week 週 カレンダー', run: () => ui.setView('week') },
       { id: 'focus', label: 'Focus モードへ', hint: 'F', keywords: 'focus 集中', run: () => ui.setView('focus') },
+      {
+        id: 'plan-day',
+        label: 'おまかせ配置(表示中の日)',
+        keywords: 'auto schedule plan 自動 配置 再配置 計画',
+        run: () => (ui.view === 'focus' && ui.setView('today'), proposePlan(dayStart(ui.day), addDays(ui.day, 1))),
+      },
+      {
+        id: 'plan-week',
+        label: 'おまかせ配置(今週の残り)',
+        keywords: 'auto schedule plan week 自動 配置 週',
+        run: () => (ui.setView('week'), proposePlan(Math.max(weekStart(ui.day), dayStart(Date.now())), addDays(weekStart(ui.day), 7))),
+      },
+      { id: 'shutdown', label: '1日の終わりに(振り返り)', keywords: 'shutdown review 振り返り 終わり', run: () => (ui.setView('today'), ui.setDay(Date.now()), ui.setShutdown(true)) },
+      { id: 'undo', label: '元に戻す', hint: 'Ctrl Z', keywords: 'undo', run: () => undoWithToast() },
+      { id: 'redo', label: 'やり直す', hint: 'Ctrl Shift Z', keywords: 'redo', run: () => redoWithToast() },
       { id: 'inbox', label: ui.inboxOpen ? 'Inbox を閉じる' : 'Inbox を開く', keywords: 'inbox タスク', run: () => ui.toggleInbox() },
       { id: 'newtask', label: 'タスクを追加…', hint: 'N', keywords: 'task new', run: () => setTimeout(() => document.getElementById('quickadd')?.focus(), 0) },
       {

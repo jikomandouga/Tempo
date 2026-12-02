@@ -7,9 +7,11 @@ import { useSettings } from '../../db/settings';
 import { Icon } from '../../design/Icon';
 import { layoutColumns } from '../../lib/layout';
 import { addDays, fmtClock, fmtMinutes, isSameDay, MIN, nextDayStart } from '../../lib/time';
-import { toast } from '../../store/toast';
+import { ruleLabel } from '../../lib/recurrence';
 import { useUI } from '../../store/ui';
 import { startCountdown } from '../timer/controls';
+import { extendAndPush, offerApplyToFollowing, removeBlockWithUndo, RepeatMenu, useEnsureOccurrences, usePlanPreview, useRecurrences } from './blockUi';
+import { proposePlan } from './plan';
 
 const STEP = 15;
 export const TASK_MIME = 'application/x-tempo-task';
@@ -50,17 +52,9 @@ export function startForBlock(b: Block, now: number) {
   return startCountdown(b.title || '予定', Math.max(1, ms / MIN), { taskId: b.taskId, blockId: b.id });
 }
 
-async function removeWithUndo(b: Block) {
-  await deleteBlock(b.id);
-  toast({
-    message: `「${b.title || '予定'}」を削除しました`,
-    action: { label: '元に戻す', run: () => void createBlock(b) },
-  });
-}
+export type EditEnd ={ via: 'enter' | 'escape' | 'blur'; deleted: boolean };
 
-type EditEnd = { via: 'enter' | 'escape' | 'blur'; deleted: boolean };
-
-function TitleEditor({ block, isNew, onDone }: { block: Block; isNew: boolean; onDone: (r: EditEnd) => void }) {
+export function TitleEditor({ block, isNew, onDone }: { block: Block; isNew: boolean; onDone: (r: EditEnd) => void }) {
   const [value, setValue] = useState(block.title);
   const done = useRef(false);
   const finish = async (via: EditEnd['via']) => {
@@ -68,8 +62,12 @@ function TitleEditor({ block, isNew, onDone }: { block: Block; isNew: boolean; o
     done.current = true;
     const v = value.trim();
     let deleted = false;
-    if (via !== 'escape' && v) await updateBlock(block.id, { title: v });
-    else if (isNew && !block.title) {
+    if (via !== 'escape' && v) {
+      if (v !== block.title) {
+        await updateBlock(block.id, { title: v }, '予定の名前を変更');
+        if (!isNew) offerApplyToFollowing(block);
+      }
+    } else if (isNew && !block.title) {
       await deleteBlock(block.id);
       deleted = true;
     }
@@ -116,6 +114,10 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     ) ?? [];
   const tasks = useLiveQuery(() => db.tasks.toArray(), []) ?? [];
   const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+  useEnsureOccurrences(day, dayEnd);
+  const recs = useRecurrences();
+  const preview = usePlanPreview(day, dayEnd);
+  const [repeatFor, setRepeatFor] = useState<string | null>(null);
 
   const [drag, setDragState] = useState<Drag | null>(null);
   // Pointer events can arrive faster than React re-renders: the ref is the source of truth.
@@ -223,11 +225,14 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     if (!d.moved || !d.id || !d.block) return;
     if (d.mode === 'move') {
       const shift = at(d.startMin) - at(d.originMin); // keeps the full duration, even across midnight
+      if (!shift) return;
       await nudgeBlock(d.id, shift, shift);
     } else {
       const end = Math.max(d.block.start + STEP * MIN, at(d.endMin));
-      await updateBlock(d.id, { end });
+      if (end === d.block.end) return;
+      await updateBlock(d.id, { end }, '予定の長さを変更');
     }
+    offerApplyToFollowing(d.block);
   };
 
   const onKeyDown = async (e: React.KeyboardEvent) => {
@@ -252,22 +257,31 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     if (delta && e.shiftKey) {
       e.preventDefault();
       await nudgeBlock(sel.id, delta, delta);
+      offerApplyToFollowing(sel);
     } else if (delta && e.altKey) {
       e.preventDefault();
       await nudgeBlock(sel.id, 0, delta, STEP * MIN);
+      offerApplyToFollowing(sel);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       editBlock(sel.id);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       selectBlock(undefined);
-      await removeWithUndo(sel);
+      await removeBlockWithUndo(sel);
     } else if (e.key === ' ') {
       e.preventDefault();
       await startForBlock(sel, Date.now());
     } else if (e.key.toLowerCase() === 'h') {
       e.preventDefault();
       await toggleBlockKind(sel.id);
+      offerApplyToFollowing(sel);
+    } else if (e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      setRepeatFor(sel.id);
+    } else if (e.key.toLowerCase() === 'e') {
+      e.preventDefault();
+      await extendAndPush(sel.id, sel.end + STEP * MIN);
     } else if (e.key === 'Escape') {
       selectBlock(undefined);
     }
@@ -308,6 +322,21 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
           <span className="muted">({'日月火水木金土'[new Date(day).getDay()]})</span>
         </h1>
         <span className="muted small">予定 {fmtMinutes(plannedMin)}</span>
+        <div className="timeline__tools">
+          <button
+            className="btn btn--ghost"
+            onClick={() => proposePlan(day, dayEnd)}
+            disabled={dayEnd <= Date.now()}
+            title="Inboxのタスクと重なった予定を、空いている時間に自動で配置する案を作ります(確定するまで変更されません)"
+          >
+            <Icon name="sparkle" size={16} /> おまかせ配置
+          </button>
+          {isToday && (
+            <button className="btn btn--ghost" onClick={() => useUI.getState().setShutdown(true)} title="今日の振り返りと、終わらなかったタスクの行き先を決めます">
+              <Icon name="moon" size={16} /> 1日の終わりに
+            </button>
+          )}
+        </div>
       </header>
       <div className="timeline__scroll" ref={scrollRef}>
         <div className="timeline__body" style={{ height: dayMin * ppm }}>
@@ -344,7 +373,8 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
               const editing = editingBlockId === b.id;
               const live = isToday && now >= b.start && now < b.end;
               const height = (en - s) * ppm;
-              const label = `${fmtClock(b.start)}〜${fmtClock(b.end)} ${b.title || '無題'}${b.kind === 'hard' ? '(固定)' : ''}`;
+              const rec = b.recurrenceId ? recs.get(b.recurrenceId) : undefined;
+              const label = `${fmtClock(b.start)}〜${fmtClock(b.end)} ${b.title || '無題'}${b.kind === 'hard' ? '(固定)' : ''}${b.recurrenceId ? '(繰り返し)' : ''}`;
               return (
                 <div
                   key={b.id}
@@ -364,6 +394,8 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                     task?.status === 'done' && 'block--done',
                     drag?.id === b.id && drag.moved && 'block--dragging',
                     height < 30 && 'block--short',
+                    preview.leaving.has(b.id) && 'block--leaving',
+                    repeatFor === b.id && 'block--menu',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -379,6 +411,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                 >
                   <div className="block__row">
                     {b.kind === 'hard' && <Icon name="lock" size={12} title="固定" />}
+                    {b.recurrenceId && <Icon name="repeat" size={12} title={rec ? ruleLabel(rec.rule, rec.dtstart) : '繰り返し'} />}
                     {runningBlockIds.has(b.id) && <span className="pulse" aria-label="タイマー実行中" />}
                     {editing ? (
                       <TitleEditor
@@ -417,7 +450,10 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                       </button>
                       <button
                         className="btn btn--icon btn--tiny"
-                        onClick={() => updateBlock(b.id, { kind: b.kind === 'hard' ? 'flex' : 'hard' })}
+                        onClick={async () => {
+                          await toggleBlockKind(b.id);
+                          offerApplyToFollowing(b);
+                        }}
                         aria-label={b.kind === 'hard' ? '固定を解除 (H)' : '固定にする (H)'}
                         aria-pressed={b.kind === 'hard'}
                         title="固定の切替 (H)"
@@ -426,9 +462,29 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                       </button>
                       <button
                         className="btn btn--icon btn--tiny"
+                        onClick={() => setRepeatFor(repeatFor === b.id ? null : b.id)}
+                        aria-label={rec ? `繰り返し: ${ruleLabel(rec.rule, rec.dtstart)} (R)` : '繰り返しを設定 (R)'}
+                        aria-haspopup="menu"
+                        aria-expanded={repeatFor === b.id}
+                        aria-pressed={!!b.recurrenceId}
+                        title="繰り返し (R)"
+                        data-repeat-btn={b.id}
+                      >
+                        <Icon name="repeat" size={12} />
+                      </button>
+                      <button
+                        className="btn btn--icon btn--tiny"
+                        onClick={() => extendAndPush(b.id, b.end + STEP * MIN)}
+                        aria-label="15分延長して後ろの予定を押し下げ (E)"
+                        title="15分延長・後ろを押し下げ (E)"
+                      >
+                        <Icon name="down" size={12} />
+                      </button>
+                      <button
+                        className="btn btn--icon btn--tiny"
                         onClick={() => {
                           selectBlock(undefined);
-                          void removeWithUndo(b);
+                          void removeBlockWithUndo(b);
                         }}
                         aria-label="削除 (Delete)"
                         title="削除 (Delete)"
@@ -437,10 +493,36 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                       </button>
                     </div>
                   )}
+                  {repeatFor === b.id && (
+                    <RepeatMenu
+                      block={b}
+                      rec={rec}
+                      onClose={(refocus) => {
+                        setRepeatFor(null);
+                        if (refocus) requestAnimationFrame(() => blockRefs.current.get(b.id)?.focus());
+                      }}
+                    />
+                  )}
                   <div className="block__handle" data-handle="resize" aria-hidden="true" />
                 </div>
               );
             })}
+            {preview.ghosts.map((c) => (
+              <div
+                key={c.key}
+                className={`block block--proposal block--proposal-${c.kind}`}
+                style={{ top: Math.max(0, offsetMin(c.start, day)) * ppm, height: Math.max(12, (Math.min(dayMin, offsetMin(c.end, day)) - Math.max(0, offsetMin(c.start, day))) * ppm) }}
+                aria-hidden="true"
+              >
+                <div className="block__row">
+                  <Icon name={c.kind === 'move' ? 'down' : 'sparkle'} size={12} />
+                  <span className="block__title">{c.title}</span>
+                </div>
+                <div className="block__time tnum">
+                  {fmtClock(c.start)}〜{fmtClock(c.end)}
+                </div>
+              </div>
+            ))}
             {drag?.mode === 'create' && (
               <div className="block block--ghost" style={{ top: drag.startMin * ppm, height: (drag.endMin - drag.startMin) * ppm }} aria-hidden="true">
                 <span className="block__time tnum">

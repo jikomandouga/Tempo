@@ -18,6 +18,12 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
   );
 }
 
+const toHHMM = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const fromHHMM = (s: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
 export function SettingsDialog() {
   const open = useUI((s) => s.settingsOpen);
   const setOpen = useUI((s) => s.setSettings);
@@ -141,6 +147,60 @@ export function SettingsDialog() {
         <p className="note small">
           ⚠ Webアプリのため、<strong>タブやブラウザを閉じるとアラームは鳴りません</strong>。アプリとしてインストールするか、タブをピン留めしてお使いください。
         </p>
+      </section>
+
+      <section>
+        <h3>おまかせ配置</h3>
+        <p className="muted small">自動配置は、この時間帯と曜日の空き時間だけを使います。</p>
+        <div className="field">
+          <span>作業時間</span>
+          <span className="time-range">
+            <input
+              className="input tnum"
+              type="time"
+              step={900}
+              aria-label="作業の開始時刻"
+              value={toHHMM(s.workHours.fromMin)}
+              onChange={(e) => {
+                const v = fromHHMM(e.target.value);
+                if (v != null && v < s.workHours.toMin) void updateSettings({ workHours: { ...s.workHours, fromMin: v } });
+              }}
+            />
+            〜
+            <input
+              className="input tnum"
+              type="time"
+              step={900}
+              aria-label="作業の終了時刻"
+              value={toHHMM(s.workHours.toMin)}
+              onChange={(e) => {
+                const v = fromHHMM(e.target.value);
+                if (v != null && v > s.workHours.fromMin) void updateSettings({ workHours: { ...s.workHours, toMin: v } });
+              }}
+            />
+          </span>
+        </div>
+        <div className="field">
+          <span>曜日</span>
+          <div className="seg" role="group" aria-label="作業する曜日">
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+              const on = s.workHours.days.includes(d);
+              return (
+                <button
+                  key={d}
+                  className={`seg__opt ${on ? 'is-on' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => {
+                    const days = on ? s.workHours.days.filter((x) => x !== d) : [...s.workHours.days, d];
+                    if (days.length) void updateSettings({ workHours: { ...s.workHours, days } });
+                  }}
+                >
+                  {'日月火水木金土'[d]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       <section>
