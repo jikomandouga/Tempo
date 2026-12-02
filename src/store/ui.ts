@@ -50,6 +50,8 @@ export const useUI = create<UIState>((set) => ({
   setPalette: (paletteOpen) => set({ paletteOpen }),
   setSettings: (settingsOpen) => set({ settingsOpen }),
   selectBlock: (selectedBlockId) => set({ selectedBlockId }),
-  editBlock: (editingBlockId) => set({ editingBlockId, selectedBlockId: editingBlockId }),
+  // Starting an edit selects the block; ending one (undefined) leaves the selection alone,
+  // so a blur caused by clicking another block doesn't override that new selection.
+  editBlock: (editingBlockId) => set(editingBlockId ? { editingBlockId, selectedBlockId: editingBlockId } : { editingBlockId: undefined }),
   setFocusTimer: (focusTimerId) => set({ focusTimerId }),
 }));

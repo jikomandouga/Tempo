@@ -11,7 +11,6 @@ import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import { startCountdown } from '../timer/controls';
 
-const DAY_MIN = 1440;
 const STEP = 15;
 export const TASK_MIME = 'application/x-tempo-task';
 
@@ -39,9 +38,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  */
 const offsetMin = (t: number, day: number) => (t - day) / MIN;
 
-function span(b: Block, day: number) {
-  const s = clamp(offsetMin(b.start, day), 0, DAY_MIN);
-  const e = clamp(offsetMin(b.end, day), 0, DAY_MIN);
+function span(b: Block, day: number, dayMin: number) {
+  const s = clamp(offsetMin(b.start, day), 0, dayMin);
+  const e = clamp(offsetMin(b.end, day), 0, dayMin);
   return { s, e: Math.max(e, s + 5) };
 }
 
@@ -100,6 +99,8 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
   const settings = useSettings();
   const ppm = settings.density === 'compact' ? 0.8 : 1.2;
   const dayEnd = nextDayStart(day);
+  // 1440 normally; 1380 / 1500 on DST transition days.
+  const dayMin = (dayEnd - day) / MIN;
   const isToday = isSameDay(now, day);
 
   const blocks =
@@ -131,10 +132,10 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
   const spans = useMemo(
     () =>
       sorted.map((b) => {
-        const sp = drag && drag.id === b.id && drag.moved ? { s: drag.startMin, e: drag.endMin } : span(b, day);
+        const sp = drag && drag.id === b.id && drag.moved ? { s: drag.startMin, e: drag.endMin } : span(b, day, dayMin);
         return { b, ...sp };
       }),
-    [sorted, drag, day],
+    [sorted, drag, day, dayMin],
   );
   const cols = useMemo(() => layoutColumns(spans.map((x) => ({ id: x.b.id, start: x.s, end: x.e }))), [spans]);
   const runningBlockIds = useMemo(() => new Set(timers.filter((t) => t.state === 'running' && t.blockId).map((t) => t.blockId!)), [timers]);
@@ -157,7 +158,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
 
   const yToMin = (clientY: number) => {
     const r = gridRef.current!.getBoundingClientRect();
-    return clamp((clientY - r.top) / ppm, 0, DAY_MIN);
+    return clamp((clientY - r.top) / ppm, 0, dayMin);
   };
 
   const onGridPointerDown = (e: React.PointerEvent) => {
@@ -165,7 +166,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     const m = floorStep(yToMin(e.clientY));
     e.currentTarget.setPointerCapture(e.pointerId);
     selectBlock(undefined);
-    setDrag({ mode: 'create', originMin: m, grabOffset: 0, startMin: m, endMin: Math.min(DAY_MIN, m + 30), startY: e.clientY, moved: false });
+    setDrag({ mode: 'create', originMin: m, grabOffset: 0, startMin: m, endMin: Math.min(dayMin, m + 30), startY: e.clientY, moved: false });
   };
 
   const onBlockPointerDown = (e: React.PointerEvent, b: Block, s: number, en: number) => {
@@ -195,13 +196,13 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     if (drag.mode === 'create') {
       const a = drag.originMin;
       const b = Math.max(a + STEP, Math.ceil(m / STEP) * STEP);
-      setDrag({ ...drag, moved, startMin: Math.min(a, floorStep(m)), endMin: m < a ? a + STEP : clamp(b, a + STEP, DAY_MIN) });
+      setDrag({ ...drag, moved, startMin: Math.min(a, floorStep(m)), endMin: m < a ? a + STEP : clamp(b, a + STEP, dayMin) });
     } else if (drag.mode === 'move') {
       const dur = drag.endMin - drag.startMin;
-      const s = clamp(roundStep(m - drag.grabOffset), 0, DAY_MIN - dur);
+      const s = clamp(roundStep(m - drag.grabOffset), 0, dayMin - dur);
       setDrag({ ...drag, moved, startMin: s, endMin: s + dur });
     } else {
-      const en = clamp(roundStep(m), drag.startMin + STEP, DAY_MIN);
+      const en = clamp(roundStep(m), drag.startMin + STEP, dayMin);
       setDrag({ ...drag, moved, endMin: en });
     }
   };
@@ -282,7 +283,8 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     selectBlock(b.id);
   };
 
-  const hours = Array.from({ length: 24 }, (_, h) => h);
+  // One row per elapsed hour; labels come from the real clock so DST days read e.g. 1:00, 3:00.
+  const hours = Array.from({ length: Math.floor(dayMin / 60) }, (_, h) => h);
   const nowTop = offsetMin(now, day) * ppm;
   const plannedMin = spans.reduce((a, x) => a + (x.e - x.s), 0);
 
@@ -307,11 +309,11 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
         <span className="muted small">予定 {fmtMinutes(plannedMin)}</span>
       </header>
       <div className="timeline__scroll" ref={scrollRef}>
-        <div className="timeline__body" style={{ height: DAY_MIN * ppm }}>
+        <div className="timeline__body" style={{ height: dayMin * ppm }}>
           <div className="timeline__hours" aria-hidden="true">
             {hours.map((h) => (
               <div key={h} className="hour" style={{ top: h * 60 * ppm }}>
-                <span>{h}:00</span>
+                <span>{fmtClock(day + h * 60 * MIN)}</span>
               </div>
             ))}
           </div>
@@ -384,14 +386,18 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                         onDone={({ via, deleted }) => {
                           newIds.current.delete(b.id);
                           editBlock(undefined);
+                          // Blur: the user moved focus elsewhere on purpose — leave selection and focus alone.
+                          if (via === 'blur') {
+                            if (deleted && useUI.getState().selectedBlockId === b.id) selectBlock(undefined);
+                            return;
+                          }
                           if (deleted) {
                             selectBlock(undefined);
                             return;
                           }
-                          selectBlock(b.id);
                           // Keyboard finish: the input unmounts, so hand focus back to the block.
-                          // Blur: the user moved focus elsewhere on purpose — don't steal it back.
-                          if (via !== 'blur') requestAnimationFrame(() => blockRefs.current.get(b.id)?.focus());
+                          selectBlock(b.id);
+                          requestAnimationFrame(() => blockRefs.current.get(b.id)?.focus());
                         }}
                       />
                     ) : (
