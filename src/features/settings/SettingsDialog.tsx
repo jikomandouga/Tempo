@@ -5,6 +5,8 @@ import { notifyPermission, requestNotifyPermission } from '../../adapters/notify
 import { playAlarm, setVolume, unlockAudio } from '../../adapters/audio';
 import { Icon } from '../../design/Icon';
 import { useUI } from '../../store/ui';
+import { fmtClock, fmtDay } from '../../lib/time';
+import { applyRestore, downloadBackup, exportCalendar, importCalendarFile, readBackupFile } from '../data/dataActions';
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
@@ -18,7 +20,122 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
   );
 }
 
-const toHHMM = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+type Pending = Extract<Awaited<ReturnType<typeof readBackupFile>>, { backup: unknown }>;
+
+function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
+  const icsRef = useRef<HTMLInputElement>(null);
+  const jsonRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section>
+      <h3>データ</h3>
+      <div className="field">
+        <span>カレンダー(.ics)</span>
+        <span className="btn-row">
+          <button className="btn" disabled={busy} onClick={() => run(exportCalendar)}>
+            <Icon name="download" size={14} /> 書き出す
+          </button>
+          <button className="btn" disabled={busy} onClick={() => icsRef.current?.click()}>
+            <Icon name="upload" size={14} /> 読み込む
+          </button>
+          <input
+            ref={icsRef}
+            type="file"
+            accept=".ics,text/calendar"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void run(() => importCalendarFile(f));
+            }}
+          />
+        </span>
+      </div>
+      <p className="muted small">Googleカレンダーなどの予定を読み込むと、固定の予定として入ります。同じファイルを読み込み直すと、重複せずに更新されます。</p>
+      <div className="field">
+        <span>バックアップ(.json)</span>
+        <span className="btn-row">
+          <button className="btn" disabled={busy} onClick={() => run(downloadBackup)}>
+            <Icon name="download" size={14} /> 保存
+          </button>
+          <button className="btn" disabled={busy} onClick={() => jsonRef.current?.click()}>
+            <Icon name="upload" size={14} /> 復元…
+          </button>
+          <input
+            ref={jsonRef}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              const r = await readBackupFile(f);
+              if ('error' in r) {
+                setError(r.error ?? null);
+                setPending(null);
+              } else {
+                setError(null);
+                setPending(r);
+              }
+            }}
+          />
+        </span>
+      </div>
+      <p className="muted small">{lastBackupAt ? `最後のバックアップ:${fmtDay(lastBackupAt)} ${fmtClock(lastBackupAt)}` : 'まだバックアップを保存していません。'}</p>
+      {error && (
+        <p className="warn small" role="alert">
+          ⚠ {error}
+        </p>
+      )}
+      {pending && (
+        <div className="confirm" role="alertdialog" aria-labelledby="restore-title" aria-describedby="restore-desc">
+          <strong id="restore-title">このバックアップで置き換えますか?</strong>
+          <p id="restore-desc" className="small">
+            {pending.backup.exportedAt ? `${fmtDay(pending.backup.exportedAt)} ${fmtClock(pending.backup.exportedAt)} 時点:` : ''}
+            タスク{pending.summary.tasks}件・予定{pending.summary.blocks}件・繰り返し{pending.summary.recurrences}件・記録{pending.summary.sessions}件・保存したタイマー{pending.summary.presets}件。
+            <br />
+            <strong>今のデータはすべて置き換わり、元に戻せません。</strong>必要なら先に「保存」で今のデータを残してください。
+          </p>
+          <span className="btn-row">
+            <button
+              className="btn btn--danger"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await applyRestore(pending.backup);
+                  setPending(null);
+                })
+              }
+            >
+              置き換える
+            </button>
+            <button className="btn" disabled={busy} onClick={() => run(downloadBackup)}>
+              先に今のデータを保存
+            </button>
+            <button className="btn btn--ghost" onClick={() => setPending(null)} autoFocus>
+              やめる
+            </button>
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const toHHMM =(m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const fromHHMM = (s: string) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(s);
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -202,6 +319,16 @@ export function SettingsDialog() {
           </div>
         </div>
       </section>
+
+      <section>
+        <h3>見積もり補正</h3>
+        <label className="check-field">
+          <input type="checkbox" checked={s.autoCorrect} onChange={(e) => updateSettings({ autoCorrect: e.target.checked })} />
+          おまかせ配置で、実績から学んだ補正係数を使う(Insightsで確認できます)
+        </label>
+      </section>
+
+      <DataSection lastBackupAt={s.lastBackupAt} />
 
       <section>
         <h3>1日の始まり</h3>

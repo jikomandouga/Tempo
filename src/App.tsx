@@ -14,6 +14,8 @@ import { PlanPanel } from './features/schedule/PlanPanel';
 import { Shutdown } from './features/schedule/Shutdown';
 import { Week } from './features/schedule/Week';
 import { useHistory } from './db/history';
+import { Insights } from './features/insights/InsightsView';
+import { maybeRemindBackup } from './features/data/dataActions';
 import { redoWithToast, undoWithToast } from './store/undoToast';
 import { extendTimer, primaryTimer, togglePause } from './features/timer/controls';
 import { remainingMs } from './features/timer/engine';
@@ -55,6 +57,9 @@ function useGlobalShortcuts(primaryId?: string) {
       } else if (e.key === 'w' || e.key === 'W') {
         e.preventDefault();
         ui.setView(ui.view === 'week' ? 'today' : 'week');
+      } else if (e.key === 'i' || e.key === 'I') {
+        e.preventDefault();
+        ui.setView(ui.view === 'insights' ? 'today' : 'insights');
       } else if (e.key === 'Escape' && usePlan.getState().result) {
         usePlan.getState().close();
       } else if (e.key === 'Escape' && ui.view === 'focus') {
@@ -97,6 +102,11 @@ export default function App() {
   useGlobalShortcuts(primary?.id);
 
   useEffect(() => unlockAudioOnGesture(), []);
+  useEffect(() => {
+    // Not at the very first paint: a calm reminder a little after start.
+    const id = setTimeout(() => void maybeRemindBackup(), 4000);
+    return () => clearTimeout(id);
+  }, []);
   useEffect(() => {
     void navigator.storage?.persist?.().catch(() => undefined);
   }, []);
@@ -142,6 +152,9 @@ export default function App() {
           <button className={`tab ${view === 'focus' ? 'is-on' : ''}`} aria-current={view === 'focus' ? 'page' : undefined} onClick={() => setView('focus')}>
             Focus <kbd>F</kbd>
           </button>
+          <button className={`tab tab--minor ${view === 'insights' ? 'is-on' : ''}`} aria-current={view === 'insights' ? 'page' : undefined} onClick={() => setView('insights')} title="Insights (I)" aria-label="Insights">
+            <Icon name="chart" size={16} /> <span className="tab__text">Insights</span>
+          </button>
         </nav>
         <button className="search" onClick={() => setPalette(true)} aria-label="コマンドパレットを開く (Ctrl+K)">
           <Icon name="search" size={16} />
@@ -155,7 +168,7 @@ export default function App() {
           <button className="btn btn--ghost btn--icon" onClick={() => void redoWithToast()} disabled={!redoTop} aria-label={redoTop ? `やり直す: ${redoTop} (Ctrl+Shift+Z)` : 'やり直す (Ctrl+Shift+Z)'} title={redoTop ? `やり直す: ${redoTop} (Ctrl+Shift+Z)` : 'やり直す (Ctrl+Shift+Z)'}>
             <Icon name="redo" />
           </button>
-          {view !== 'focus' && (
+          {(view === 'today' || view === 'week') && (
             <button className={`btn btn--ghost btn--icon ${inboxOpen ? 'is-on' : ''}`} onClick={toggleInbox} aria-pressed={inboxOpen} aria-label="Inboxの表示切替">
               <Icon name="inbox" />
             </button>
@@ -168,6 +181,8 @@ export default function App() {
 
       {view === 'focus' ? (
         <Focus timers={list} now={now} />
+      ) : view === 'insights' ? (
+        <Insights now={now} />
       ) : view === 'week' ? (
         <main className={`bento bento--week ${inboxOpen ? '' : 'bento--noinbox'}`}>
           {inboxOpen && <Inbox />}
@@ -187,7 +202,7 @@ export default function App() {
       <div className="sr-only" aria-live="polite">
         {srText}
       </div>
-      {view !== 'focus' && <PlanPanel />}
+      {(view === 'today' || view === 'week') && <PlanPanel />}
       <Palette />
       <SettingsDialog />
       <Shutdown />

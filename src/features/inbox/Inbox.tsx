@@ -12,11 +12,16 @@ import { useUI } from '../../store/ui';
 import { startCountdown } from '../timer/controls';
 import { TASK_MIME } from '../schedule/Timeline';
 import { ParsedChips } from '../palette/ParsedChips';
+import { useSettings } from '../../db/settings';
+import { computeFactors, factorFor } from '../schedule/estimate';
 
 const IMPORTANCE = { 1: '低', 2: '中', 3: '高' } as const;
 
-function TaskItem({ task }: { task: Task }) {
+function TaskItem({ task, factor }: { task: Task; factor: number }) {
   const done = task.status === 'done';
+  // Same rounding as the planner (5-minute steps) so the hint matches what gets placed.
+  const corrected = Math.max(5, Math.ceil((task.estimateMin * factor) / 5) * 5);
+  const showCorrected = !done && Math.abs(corrected - task.estimateMin) >= 5;
   return (
     <li
       className={`task ${done ? 'task--done' : ''}`}
@@ -33,7 +38,14 @@ function TaskItem({ task }: { task: Task }) {
       <div className="task__body">
         <span className="task__title">{task.title}</span>
         <span className="task__meta">
-          <span className="tag tnum">{fmtMinutes(task.estimateMin)}</span>
+          <span className="tag tnum">
+            {fmtMinutes(task.estimateMin)}
+            {showCorrected && (
+              <span className="est-hint" title={`過去の実績から、おまかせ配置では ${fmtMinutes(corrected)} として扱います`}>
+                {' '}→ ≈{fmtMinutes(corrected)}
+              </span>
+            )}
+          </span>
           {task.importance !== 2 && <span className={`tag tag--imp${task.importance}`}>重要度 {IMPORTANCE[task.importance]}</span>}
           {task.status === 'planned' && <span className="tag tag--planned">配置済み</span>}
           {task.tags.map((t) => (
@@ -107,6 +119,10 @@ export function Inbox() {
   const open = tasks.filter((t) => t.status === 'inbox');
   const planned = tasks.filter((t) => t.status === 'planned');
   const done = tasks.filter((t) => t.status === 'done');
+  const settings = useSettings();
+  const sessions = useLiveQuery(() => db.sessions.toArray(), []);
+  const factors = useMemo(() => (sessions && settings.autoCorrect ? computeFactors(tasks, sessions) : null), [tasks, sessions, settings.autoCorrect]);
+  const factorOf = (t: Task) => (factors ? factorFor(factors, t) : 1);
 
   return (
     <aside className="inbox card" aria-label="Inbox">
@@ -120,7 +136,7 @@ export function Inbox() {
         <>
           <ul className="tasks">
             {open.map((t) => (
-              <TaskItem key={t.id} task={t} />
+              <TaskItem key={t.id} task={t} factor={factorOf(t)} />
             ))}
           </ul>
           {planned.length > 0 && (
@@ -128,7 +144,7 @@ export function Inbox() {
               <h3 className="subhead">配置済み</h3>
               <ul className="tasks">
                 {planned.map((t) => (
-                  <TaskItem key={t.id} task={t} />
+                  <TaskItem key={t.id} task={t} factor={factorOf(t)} />
                 ))}
               </ul>
             </>
@@ -143,7 +159,7 @@ export function Inbox() {
           {showDone && (
             <ul className="tasks">
               {done.slice(0, 30).map((t) => (
-                <TaskItem key={t.id} task={t} />
+                <TaskItem key={t.id} task={t} factor={factorOf(t)} />
               ))}
             </ul>
           )}

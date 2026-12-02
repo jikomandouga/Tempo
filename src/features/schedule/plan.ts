@@ -56,7 +56,7 @@ export async function proposePlan(from: number, to: number) {
     energy: s.energyProfile,
     blocks,
     tasks,
-    factor: (t) => factorFor(f, t),
+    factor: (t) => (s.autoCorrect ? factorFor(f, t) : 1),
   });
   usePlan.setState({ result, from, to, chosen: new Set(result.changes.map((c) => c.group)) });
   if (!result.changes.length && !result.overflow.length) toast({ message: '動かす予定も、配置するタスクもありません' });

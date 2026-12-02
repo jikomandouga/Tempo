@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { dayStart } from '../lib/time';
 
-export type View = 'today' | 'week' | 'focus';
+export type View = 'today' | 'week' | 'focus' | 'insights';
 
 interface UIState {
   view: View;

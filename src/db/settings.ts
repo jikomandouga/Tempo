@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { fromMin: 12 * 60, toMin: 15 * 60, level: 'low' },
     { fromMin: 15 * 60, toMin: 24 * 60, level: 'mid' },
   ],
+  autoCorrect: true,
 };
 
 export function useSettings(): Settings {

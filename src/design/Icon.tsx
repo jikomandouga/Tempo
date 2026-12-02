@@ -30,6 +30,9 @@ const PATHS = {
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
   calendar: 'M4.5 6h15v14h-15zM4.5 10.5h15M8.5 3.5v4M15.5 3.5v4',
   down: 'M12 5v14M6 13l6 6 6-6',
+  download: 'M12 4v11M7 10.5l5 5 5-5M5 19.5h14',
+  upload: 'M12 16V5M7 9.5l5-5 5 5M5 19.5h14',
+  chart: 'M4.5 19.5h15M7 16.5v-5M11 16.5V7M15 16.5v-7.5M19 16.5V5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

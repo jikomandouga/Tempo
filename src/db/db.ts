@@ -27,6 +27,11 @@ export class TempoDB extends Dexie {
       blocks: 'id, start, taskId, recurrenceId, [recurrenceId+occ]',
       recurrences: 'id',
     });
+    // v4: calendar (ICS) imports are matched by UID.
+    this.version(4).stores({
+      blocks: 'id, start, taskId, recurrenceId, [recurrenceId+occ], icsUid',
+      recurrences: 'id, icsUid',
+    });
   }
 }
 

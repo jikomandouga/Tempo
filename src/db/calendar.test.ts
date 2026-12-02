@@ -1,0 +1,95 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from './db';
+import { clearHistory, undo } from './history';
+import { buildICS, importEvents } from './calendar';
+import { buildBackup, restoreBackup, validateBackup } from './backup';
+import { createBlock, createTask } from './actions';
+import { setRepeat } from './recurring';
+import { parseICS } from '../lib/ics';
+import { presetRule } from '../lib/recurrence';
+import { addDays, dayStart, HOUR } from '../lib/time';
+
+const tomorrow = addDays(dayStart(Date.now()), 1);
+const stamp = (t: number) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+
+beforeEach(async () => {
+  await Promise.all(db.tables.map((t) => t.clear()));
+  clearHistory();
+});
+
+const cal = (title: string) =>
+  [
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT',
+    'UID:one@example',
+    `SUMMARY:${title}`,
+    `DTSTART:${stamp(tomorrow + 10 * HOUR)}`,
+    `DTEND:${stamp(tomorrow + 11 * HOUR)}`,
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:series@example',
+    'SUMMARY:毎日の朝会',
+    `DTSTART:${stamp(tomorrow + 9 * HOUR)}`,
+    `DTEND:${stamp(tomorrow + 9.25 * HOUR)}`,
+    'RRULE:FREQ=DAILY;COUNT=5',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:old@example',
+    'SUMMARY:昔の予定',
+    'DTSTART:20200101T010000Z',
+    'DTEND:20200101T020000Z',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+describe('calendar import', () => {
+  it('imports, then updates by UID instead of duplicating; one undo step', async () => {
+    const r1 = await importEvents(parseICS(cal('会議')));
+    expect(r1.report).toMatchObject({ added: 2, series: 1, old: 1 });
+    const blocks = await db.blocks.toArray();
+    expect(blocks.filter((b) => b.title === '毎日の朝会')).toHaveLength(5);
+    expect(blocks.find((b) => b.title === '会議')?.kind).toBe('hard');
+
+    const r2 = await importEvents(parseICS(cal('会議(場所変更)')));
+    expect(r2.report).toMatchObject({ added: 0, updated: 2 });
+    expect((await db.blocks.toArray()).filter((b) => b.title.startsWith('会議'))).toHaveLength(1);
+    expect((await db.blocks.toArray()).filter((b) => b.title === '毎日の朝会')).toHaveLength(5);
+
+    await undo(); // second import
+    await undo(); // first import
+    expect(await db.blocks.count()).toBe(0);
+    expect(await db.recurrences.count()).toBe(0);
+  });
+
+  it('round-trips the app\'s own export', async () => {
+    const b = await createBlock({ title: '定例', start: tomorrow + 13 * HOUR, end: tomorrow + 14 * HOUR, kind: 'hard' });
+    await setRepeat(b.id, presetRule('weekly', '2000-01-03'));
+    await createBlock({ title: '単発', start: tomorrow + 15 * HOUR, end: tomorrow + 16 * HOUR });
+    const { text } = await buildICS();
+    const parsed = parseICS(text);
+    expect(parsed.events.filter((e) => e.rule)).toHaveLength(1);
+    expect(parsed.events.filter((e) => !e.rule)).toHaveLength(1);
+  });
+});
+
+describe('backup', () => {
+  it('validates and restores everything', async () => {
+    await createTask({ title: 'T' });
+    await createBlock({ title: 'B', start: tomorrow, end: tomorrow + HOUR });
+    const backup = JSON.parse(JSON.stringify(await buildBackup()));
+    await Promise.all([db.tasks.clear(), db.blocks.clear()]);
+    await createTask({ title: 'あとから' });
+    const v = validateBackup(backup);
+    if (typeof v === 'string') throw new Error(v);
+    await restoreBackup(v);
+    expect((await db.tasks.toArray()).map((t) => t.title)).toEqual(['T']);
+    expect(await db.blocks.count()).toBe(1);
+  });
+
+  it('rejects foreign or broken files with a reason', () => {
+    expect(validateBackup({ foo: 1 })).toMatch(/Tempo/);
+    expect(validateBackup({ app: 'tempo', version: 99, tables: {} })).toMatch(/バージョン/);
+    expect(validateBackup({ app: 'tempo', version: 1, tables: { blocks: [{ id: 'x', start: 5, end: 1, kind: 'flex' }] } })).toMatch(/blocks/);
+  });
+});

@@ -33,6 +33,8 @@ export interface Block {
   recurrenceId?: ID;
   /** The occurrence's local date ('YYYY-MM-DD'); unique per series. */
   occ?: string;
+  /** UID of the calendar event this came from (re-importing updates instead of duplicating). */
+  icsUid?: string;
 }
 
 /** A recurring series. Occurrences are materialized as Blocks (recurrenceId + occ). */
@@ -50,6 +52,7 @@ export interface Recurrence {
   /** No taskId: a task has one status, so occurrences must not share it. */
   template: { title: string; kind: Block['kind'] };
   createdAt: EpochMs;
+  icsUid?: string;
 }
 
 export type TimerType = 'countdown' | 'stopwatch' | 'pomodoro' | 'interval';
@@ -139,4 +142,8 @@ export interface Settings {
   workHours: { fromMin: number; toMin: number; days: number[] };
   /** Energy level by time of day (used to match tasks to slots). */
   energyProfile: { fromMin: number; toMin: number; level: Energy }[];
+  /** Use learned estimate factors when auto-scheduling. */
+  autoCorrect: boolean;
+  /** When the last JSON backup was downloaded (for the reminder). */
+  lastBackupAt?: EpochMs;
 }

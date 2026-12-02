@@ -6,6 +6,7 @@ import { addDays, dayStart, fmtClock, fmtDay } from '../../lib/time';
 import { redoWithToast, undoWithToast } from '../../store/undoToast';
 import { proposePlan } from '../schedule/plan';
 import { weekStart } from '../schedule/Week';
+import { downloadBackup, exportCalendar } from '../data/dataActions';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import * as C from '../timer/controls';
@@ -112,6 +113,10 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         run: () => (ui.setView('week'), proposePlan(Math.max(weekStart(ui.day), dayStart(Date.now())), addDays(weekStart(ui.day), 7))),
       },
       { id: 'shutdown', label: '1日の終わりに(振り返り)', keywords: 'shutdown review 振り返り 終わり', run: () => (ui.setView('today'), ui.setDay(Date.now()), ui.setShutdown(true)) },
+      { id: 'insights', label: 'Insights を表示', hint: 'I', keywords: 'insights 分析 集計 統計 見積もり', run: () => ui.setView('insights') },
+      { id: 'ics-export', label: 'カレンダー(.ics)に書き出す', keywords: 'export ics calendar 書き出し エクスポート google', run: () => exportCalendar() },
+      { id: 'ics-import', label: 'カレンダー(.ics)を読み込む…', keywords: 'import ics calendar 読み込み インポート google', run: () => ui.setSettings(true) },
+      { id: 'backup', label: 'バックアップ(.json)を保存', keywords: 'backup export json バックアップ 保存', run: () => downloadBackup() },
       { id: 'undo', label: '元に戻す', hint: 'Ctrl Z', keywords: 'undo', run: () => undoWithToast() },
       { id: 'redo', label: 'やり直す', hint: 'Ctrl Shift Z', keywords: 'redo', run: () => redoWithToast() },
       { id: 'inbox', label: ui.inboxOpen ? 'Inbox を閉じる' : 'Inbox を開く', keywords: 'inbox タスク', run: () => ui.toggleInbox() },
