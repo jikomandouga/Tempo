@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { settleTask, toggleTaskDone } from '../../db/actions';
+import { type Entry, revert } from '../../db/history';
 import { ensureOccurrences } from '../../db/recurring';
 import { getSettings } from '../../db/settings';
 import type { Task } from '../../db/types';
 import { Icon } from '../../design/Icon';
 import { addDays, atMinute, dayStart, fmtClock, fmtDay, fmtMinutes, MIN } from '../../lib/time';
-import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import { computeFactors, factorFor, MIN_SAMPLES } from './estimate';
 import { planSchedule } from './planner';
@@ -38,6 +38,11 @@ export function Shutdown() {
   const open = useUI((s) => s.shutdownOpen);
   const setOpen = useUI((s) => s.setShutdown);
   const ref = useRef<HTMLDialogElement>(null);
+  const [last, setLast] = useState<{ message: string; entry: Entry | null } | null>(null);
+  // A fresh evening starts without the previous message.
+  useEffect(() => {
+    if (!open) setLast(null);
+  }, [open]);
 
   useEffect(() => {
     const d = ref.current;
@@ -88,12 +93,19 @@ export function Shutdown() {
 
   const settle = async (t: Task, to: 'tomorrow' | 'inbox' | 'dropped') => {
     const start = to === 'tomorrow' ? await tomorrowStart(t) : undefined;
-    await settleTask(t.id, to, start);
-    toast({
-      key: 'undo',
+    const entry = await settleTask(t.id, to, start);
+    // This is a modal dialog: toasts behind it can't be seen or clicked, so feedback and
+    // undo are shown inside it.
+    setLast({
+      entry,
       message: to === 'tomorrow' ? `「${t.title}」を明日 ${fmtClock(start!)} に移しました` : to === 'inbox' ? `「${t.title}」をInboxに戻しました` : `「${t.title}」をやめました`,
-      tone: 'success',
     });
+  };
+
+  const undoLast = async () => {
+    if (!last?.entry) return;
+    const ok = await revert(last.entry);
+    setLast(ok ? { entry: null, message: '元に戻しました' } : { entry: null, message: 'その後に変更されたため、元に戻せません' });
   };
 
   return (
@@ -166,6 +178,18 @@ export function Shutdown() {
               </ul>
             )}
           </section>
+          <div className="shutdown__status small" role="status" aria-live="polite">
+            {last && (
+              <>
+                <span>{last.message}</span>
+                {last.entry && (
+                  <button className="btn btn--small btn--ghost" onClick={() => void undoLast()}>
+                    <Icon name="undo" size={12} /> 元に戻す
+                  </button>
+                )}
+              </>
+            )}
+          </div>
           {factorNote && <p className="note small">{factorNote}</p>}
           <footer className="plan__foot">
             <button

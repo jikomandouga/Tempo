@@ -4,6 +4,7 @@
  */
 import { db } from '../../db/db';
 import { placeTask } from '../../db/actions';
+import { ensureOccurrences } from '../../db/recurring';
 import { getSettings } from '../../db/settings';
 import type { Task } from '../../db/types';
 import { atMinute, dayStart, fmtClock, MIN, nextDayStart } from '../../lib/time';
@@ -24,6 +25,7 @@ export function firstGap(busy: [number, number][], from: number, to: number, dur
 export async function placeTaskToday(task: Task, now = Date.now()) {
   const day = dayStart(now);
   const end = nextDayStart(now);
+  await ensureOccurrences(day, end); // repeating events count as busy even if not yet shown
   const blocks = await db.blocks.where('start').below(end).filter((b) => b.end > day).toArray();
   const busy = blocks.map((b) => [b.start, b.end] as [number, number]);
   const from = Math.ceil(now / (5 * MIN)) * 5 * MIN;

@@ -27,6 +27,8 @@ type Drag = {
   endMin: number;
   startY: number;
   moved: boolean;
+  /** Touch: the grid pans vertically, so a drag scrolls (pointercancel) and only a tap creates. */
+  touch?: boolean;
 };
 
 const floorStep = (m: number) => Math.floor(m / STEP) * STEP;
@@ -175,12 +177,17 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     const m = floorStep(yToMin(e.clientY));
     e.currentTarget.setPointerCapture(e.pointerId);
     selectBlock(undefined);
-    setDrag({ mode: 'create', originMin: m, grabOffset: 0, startMin: m, endMin: Math.min(dayMin, m + 30), startY: e.clientY, moved: false });
+    setDrag({ mode: 'create', originMin: m, grabOffset: 0, startMin: m, endMin: Math.min(dayMin, m + 30), startY: e.clientY, moved: false, touch: e.pointerType === 'touch' });
   };
 
   const onBlockPointerDown = (e: React.PointerEvent, b: Block, s: number, en: number) => {
     if (e.button !== 0 || editingBlockId === b.id) return;
     e.stopPropagation();
+    // Touch: the first tap selects (the page can still scroll); a selected block can be dragged.
+    if (e.pointerType === 'touch' && selectedBlockId !== b.id) {
+      selectBlock(b.id);
+      return;
+    }
     const resize = (e.target as HTMLElement).dataset.handle === 'resize';
     gridRef.current!.setPointerCapture(e.pointerId);
     selectBlock(b.id);
@@ -221,6 +228,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     setDrag(null);
     if (!d) return;
     const at = (min: number) => day + min * MIN; // inverse of offsetMin()
+    if (d.mode === 'create' && d.touch && d.moved) return; // a finger drag that did not turn into a scroll
     if (d.mode === 'create') {
       const start = at(d.startMin);
       const b = await createBlock({ title: '', start, end: Math.max(start + STEP * MIN, at(d.endMin)) });

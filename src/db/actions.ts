@@ -60,7 +60,7 @@ export async function toggleTaskDone(task: Task) {
 /** Shutdown: move an unfinished task back to the inbox / drop it (its future blocks are removed). */
 export async function settleTask(id: string, to: 'inbox' | 'dropped' | 'tomorrow', tomorrowStart?: number) {
   const label = to === 'dropped' ? 'タスクをやめる' : to === 'inbox' ? 'タスクをInboxへ戻す' : 'タスクを明日へ';
-  await undoable(label, async () => {
+  const [, entry] = await undoableEntry(label, async () => {
     const t = await db.tasks.get(id);
     if (!t) return;
     const now = Date.now();
@@ -81,6 +81,7 @@ export async function settleTask(id: string, to: 'inbox' | 'dropped' | 'tomorrow
       await db.tasks.update(id, { status: to === 'dropped' ? 'dropped' : 'inbox', updatedAt: now });
     }
   });
+  return entry;
 }
 
 // ---------- blocks ----------

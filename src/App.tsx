@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useSettings } from './db/settings';
 import { setVolume, unlockAudioOnGesture } from './adapters/audio';
 import { Icon } from './design/Icon';
@@ -27,6 +27,7 @@ import { useIdleCheck } from './features/notify/useIdle';
 import { useNow, useTimerRuntime, useTimers } from './features/timer/runtime';
 import { timeText, TimerPanel } from './features/timer/TimerPanel';
 import { useUI } from './store/ui';
+import { dayStart } from './lib/time';
 
 const isTyping = (el: Element | null) =>
   !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el as HTMLElement).isContentEditable);
@@ -108,6 +109,16 @@ export default function App() {
   useReminders();
   useFaviconProgress(primary, now);
   useIdleCheck();
+
+  // Midnight rollover: if the app stays open overnight and the user was looking at "today",
+  // follow the calendar to the new today (a deliberately chosen other day is left alone).
+  const today = dayStart(now);
+  const prevToday = useRef(today);
+  useEffect(() => {
+    if (today === prevToday.current) return;
+    if (useUI.getState().day === prevToday.current) useUI.getState().setDay(today);
+    prevToday.current = today;
+  }, [today]);
 
   useEffect(() => unlockAudioOnGesture(), []);
   useEffect(() => {

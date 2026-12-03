@@ -4,10 +4,13 @@ import { registerSW } from 'virtual:pwa-register';
 import { initInstall, promptInstall } from './adapters/install';
 import { toast } from './store/toast';
 import App from './App';
+import { ErrorBoundary } from './design/ErrorBoundary';
+import { watchStorageErrors } from './db/storageErrors';
 import './design/tokens.css';
 import './design/app.css';
 
 registerSW({ immediate: true });
+watchStorageErrors();
 
 // Offer installing once (alarms need Tempo open; an installed app is easier to keep open).
 initInstall(() => {
@@ -30,6 +33,8 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('demo')) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

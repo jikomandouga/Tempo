@@ -41,6 +41,8 @@ type Drag = {
   startX: number;
   startY: number;
   moved: boolean;
+  /** Touch: the grid pans vertically, so a drag scrolls (pointercancel) and only a tap creates. */
+  touch?: boolean;
 };
 
 export function Week({ now }: { now: number }) {
@@ -106,6 +108,9 @@ export function Week({ now }: { now: number }) {
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = Math.max(0, (settings.dayStartHour * 60 - 30) * ppm);
+    // Phones scroll the week sideways: start at today's column (just right of the hour rail).
+    const todayBtn = el?.querySelector<HTMLElement>('.week__day.is-today');
+    if (el && todayBtn && el.scrollWidth > el.clientWidth) el.scrollLeft = Math.max(0, todayBtn.offsetLeft - 52);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w0, ppm]);
 
@@ -129,12 +134,17 @@ export function Week({ now }: { now: number }) {
     const m = floorStep(p.min);
     gridRef.current!.setPointerCapture(e.pointerId);
     selectBlock(undefined);
-    setDrag({ mode: 'create', col: p.col, originCol: p.col, originMin: m, grabOffset: 0, startMin: m, endMin: Math.min(1440, m + 30), startX: e.clientX, startY: e.clientY, moved: false });
+    setDrag({ mode: 'create', col: p.col, originCol: p.col, originMin: m, grabOffset: 0, startMin: m, endMin: Math.min(1440, m + 30), startX: e.clientX, startY: e.clientY, moved: false, touch: e.pointerType === 'touch' });
   };
 
   const onBlockPointerDown = (e: React.PointerEvent, sg: Seg) => {
     if (e.button !== 0 || editingBlockId === sg.b.id) return;
     e.stopPropagation();
+    // Touch: the first tap selects (the page can still scroll); a selected block can be dragged.
+    if (e.pointerType === 'touch' && selectedBlockId !== sg.b.id) {
+      selectBlock(sg.b.id);
+      return;
+    }
     const resize = (e.target as HTMLElement).dataset.handle === 'resize';
     gridRef.current!.setPointerCapture(e.pointerId);
     selectBlock(sg.b.id);
@@ -159,6 +169,7 @@ export function Week({ now }: { now: number }) {
     if (!d) return;
     const p = pos(e.clientX, e.clientY);
     const moved = d.moved || Math.abs(e.clientY - d.startY) > 4 || Math.abs(e.clientX - d.startX) > 8;
+    if (d.mode === 'create' && d.touch && d.moved) return; // a finger drag that did not turn into a scroll
     if (d.mode === 'create') {
       const a = d.originMin;
       setDrag({ ...d, moved, startMin: Math.min(a, floorStep(p.min)), endMin: p.min < a ? a + STEP : clamp(Math.ceil(p.min / STEP) * STEP, a + STEP, 1440) });
@@ -309,25 +320,25 @@ export function Week({ now }: { now: number }) {
         </div>
       </header>
 
-      <div className="week__days" role="group" aria-label="曜日">
-        <span />
-        {days.map((d, i) => (
-          <button
-            key={d}
-            className={`week__day ${i === todayCol ? 'is-today' : ''} ${new Date(d).getDay() === 0 ? 'is-sun' : new Date(d).getDay() === 6 ? 'is-sat' : ''}`}
-            onClick={() => {
-              setDay(d);
-              setView('today');
-            }}
-            aria-label={`${new Date(d).getMonth() + 1}月${new Date(d).getDate()}日(${WD[new Date(d).getDay()]})を開く`}
-          >
-            <span className="week__wd">{WD[new Date(d).getDay()]}</span>
-            <span className="week__date tnum">{new Date(d).getDate()}</span>
-          </button>
-        ))}
-      </div>
-
       <div className="timeline__scroll" ref={scrollRef}>
+        <div className="week__canvas">
+          <div className="week__days" role="group" aria-label="曜日">
+            <span />
+            {days.map((d, i) => (
+              <button
+                key={d}
+                className={`week__day ${i === todayCol ? 'is-today' : ''} ${new Date(d).getDay() === 0 ? 'is-sun' : new Date(d).getDay() === 6 ? 'is-sat' : ''}`}
+                onClick={() => {
+                  setDay(d);
+                  setView('today');
+                }}
+                aria-label={`${new Date(d).getMonth() + 1}月${new Date(d).getDate()}日(${WD[new Date(d).getDay()]})を開く`}
+              >
+                <span className="week__wd">{WD[new Date(d).getDay()]}</span>
+                <span className="week__date tnum">{new Date(d).getDate()}</span>
+              </button>
+            ))}
+          </div>
         <div className="week__body" style={{ height: 1440 * ppm }}>
           <div className="timeline__hours" aria-hidden="true">
             {Array.from({ length: 24 }, (_, h) => (
@@ -508,6 +519,7 @@ export function Week({ now }: { now: number }) {
               <div className="nowline" style={{ top: minuteOfDay(now) * ppm, left: `${(todayCol / 7) * 100}%`, width: `${100 / 7}%`, right: 'auto' }} aria-hidden="true" />
             )}
           </div>
+        </div>
         </div>
       </div>
     </section>
