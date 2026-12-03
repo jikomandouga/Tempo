@@ -149,14 +149,22 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     ];
     const needle = q.trim().toLowerCase();
     const matched = needle ? statics.filter((c) => (c.label + ' ' + (c.keywords ?? '')).toLowerCase().includes(needle)) : statics;
-    // A time/duration means the user is creating something; otherwise matching commands come first.
-    const creating = parsed && (parsed.startMin != null || parsed.durationMin != null);
+    // Quick-input details (time, length, date, tag, importance, 固定) mean the user is creating
+    // something; otherwise matching commands come first.
+    const creating =
+      !!parsed &&
+      (parsed.startMin != null || parsed.durationMin != null || parsed.date != null || parsed.dayOffset != null || parsed.tags.length > 0 || parsed.importance != null || !!parsed.hard);
     return creating ? [...list, ...matched] : [...matched, ...list];
   }, [parsed, q, ui, settings, presets]);
 
   useEffect(() => setActiveId(null), [q]);
   const found = commands.findIndex((c) => c.id === activeId);
   const idx = found === -1 ? 0 : found;
+  // aria-activedescendant keeps focus in the input, so keep the active option in view.
+  const activeCmd = commands[idx]?.id;
+  useEffect(() => {
+    if (activeCmd) document.getElementById(`cmd-${activeCmd}`)?.scrollIntoView({ block: 'nearest' });
+  }, [activeCmd]);
   const move = (d: number) => {
     const next = commands[Math.min(commands.length - 1, Math.max(0, idx + d))];
     if (next) setActiveId(next.id);

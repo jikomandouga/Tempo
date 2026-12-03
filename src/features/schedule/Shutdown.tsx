@@ -40,9 +40,15 @@ export function Shutdown() {
   const setOpen = useUI((s) => s.setShutdown);
   const ref = useRef<HTMLDialogElement>(null);
   const [last, setLast] = useState<{ message: string; entry: Entry | null } | null>(null);
+  // Tasks sent to tomorrow from this dialog: their only today-block may have been a future
+  // one (now deleted), so they are remembered to keep showing them as 予定済み.
+  const [movedIds, setMovedIds] = useState<ReadonlySet<string>>(new Set());
   // A fresh evening starts without the previous message.
   useEffect(() => {
-    if (!open) setLast(null);
+    if (!open) {
+      setLast(null);
+      setMovedIds(new Set());
+    }
   }, [open]);
 
   useModalDialog(ref, open);
@@ -53,9 +59,11 @@ export function Shutdown() {
     if (!open) return null;
     const [blocks, tasks, allSessions] = await Promise.all([db.blocks.where('start').between(d0, d1, true, false).toArray(), db.tasks.toArray(), db.sessions.toArray()]);
     const sessions = allSessions.filter((x) => x.start >= d0 && x.start < d1);
-    const todayTaskIds = new Set(blocks.filter((b) => b.taskId).map((b) => b.taskId!));
+    const todayTaskIds = new Set([...blocks.filter((b) => b.taskId).map((b) => b.taskId!), ...movedIds]);
     const byId = new Map(tasks.map((t) => [t.id, t]));
     const planned = [...todayTaskIds].map((id) => byId.get(id)).filter((t): t is Task => !!t && t.status !== 'dropped');
+    // Also count tasks finished today straight from the Inbox (as the day summary does).
+    const doneToday = tasks.filter((t) => t.status === 'done' && t.updatedAt >= d0 && t.updatedAt < d1 && !todayTaskIds.has(t.id));
     // Already given a later slot (e.g. "明日へ" just now): no longer needs a decision.
     const later = await db.blocks.where('start').aboveOrEqual(d1).filter((b) => !!b.taskId && todayTaskIds.has(b.taskId)).toArray();
     const next = new Map<string, number>();
@@ -63,14 +71,14 @@ export function Shutdown() {
     const spent = new Map<string, number>();
     for (const s of sessions) if (s.taskId) spent.set(s.taskId, (spent.get(s.taskId) ?? 0) + Math.max(0, s.activeMs - (s.idleMs ?? 0)));
     return {
-      done: planned.filter((t) => t.status === 'done'),
+      done: [...planned.filter((t) => t.status === 'done'), ...doneToday],
       open: planned.filter((t) => t.status !== 'done' && !next.has(t.id)),
       moved: planned.filter((t) => t.status !== 'done' && next.has(t.id)).map((t) => ({ t, at: next.get(t.id)! })),
       focusMin: sessions.reduce((a, s) => a + Math.max(0, s.activeMs - (s.idleMs ?? 0)), 0) / MIN,
       spent,
       factors: computeFactors(tasks, allSessions),
     };
-  }, [open, d0, d1]);
+  }, [open, d0, d1, movedIds]);
 
   const factorNote = useMemo(() => {
     if (!data) return null;
@@ -86,6 +94,7 @@ export function Shutdown() {
   const settle = async (t: Task, to: 'tomorrow' | 'inbox' | 'dropped') => {
     const start = to === 'tomorrow' ? await tomorrowStart(t) : undefined;
     const entry = await settleTask(t.id, to, start);
+    if (to === 'tomorrow') setMovedIds((s) => new Set([...s, t.id]));
     // This is a modal dialog: toasts behind it can't be seen or clicked, so feedback and
     // undo are shown inside it.
     setLast({

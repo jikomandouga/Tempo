@@ -799,6 +799,11 @@ kbd {
   padding: 0;
   font-size: var(--fs-sm);
 }
+.focus__center .laps {
+  align-self: center;
+  width: min(320px, 100%);
+}
+
 .laps li {
   display: grid;
   grid-template-columns: 40px 1fr auto;

@@ -82,7 +82,6 @@ export function TimeEdit({ t, now, className }: { t: Timer; now: number; classNa
       className={`${className} timeedit timeedit--input`}
       value={draft}
       autoFocus
-      inputMode="numeric"
       aria-label="時間を入力(分、または 分:秒)。Enterで確定、Escで取り消し"
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setDraft(e.target.value)}
