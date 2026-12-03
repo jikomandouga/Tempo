@@ -24,6 +24,7 @@ export function NowCard({ timers, now }: { timers: Timer[]; now: number }) {
         <span className="nowcard__time tnum">{timeText(t, now).replace(/\.\d$/, '')}</span>
         <span className="nowcard__label">
           {t.label}
+          {t.state === 'done' && <span className="muted"> ・終了</span>}
           {others > 0 && <span className="muted"> ・ほか{others}個</span>}
         </span>
       </button>

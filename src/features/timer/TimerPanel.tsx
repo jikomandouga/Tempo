@@ -1,15 +1,22 @@
 import { useState } from 'react';
 import type { Timer } from '../../db/types';
 import { Icon } from '../../design/Icon';
-import { fmtDuration, fmtElapsed } from '../../lib/time';
+import { fmtDuration, fmtElapsed, fmtMinutes, MIN } from '../../lib/time';
 import { useUI } from '../../store/ui';
 import { Ring } from './Ring';
-import { currentStep, elapsedMs, progress, remainingMs } from './engine';
+import { currentStep, displayRemainingMs, elapsedMs, progress } from './engine';
 import * as C from './controls';
 import { Presets } from './Presets';
 
 export function timeText(t: Timer, now: number) {
-  return t.type === 'stopwatch' ? fmtElapsed(elapsedMs(t, now)) : fmtDuration(remainingMs(t, now));
+  return t.type === 'stopwatch' ? fmtElapsed(elapsedMs(t, now)) : fmtDuration(displayRemainingMs(t, now));
+}
+
+/** Caption under a stopped/finished timer, saying what it was (the time shows its length). */
+export function doneCaption(t: Timer): string {
+  const what =
+    t.type === 'countdown' ? `${fmtMinutes((t.steps[0]?.durationMs ?? 0) / MIN)}タイマー` : t.type === 'pomodoro' ? 'ポモドーロ' : t.type === 'interval' ? 'インターバル' : '';
+  return what && what !== t.label ? `終了・${what}` : '終了';
 }
 
 export function stepTone(t: Timer): 'accent' | 'break' | 'muted' {
@@ -61,7 +68,7 @@ export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg'
 
 function stepInfo(t: Timer) {
   const s = currentStep(t);
-  if (t.state === 'done') return '終了';
+  if (t.state === 'done') return doneCaption(t);
   if (!s) return t.state === 'paused' ? '一時停止中' : '計測中';
   return `${s.label}${t.state === 'paused' ? '・一時停止中' : ''}`;
 }
@@ -113,7 +120,10 @@ function MiniTimer({ t, now, onSelect }: { t: Timer; now: number; onSelect: () =
   return (
     <li className={`mini mini--${t.state}`}>
       <button className="mini__main" onClick={onSelect} aria-label={`${t.label} を主表示にする`}>
-        <span className="mini__label">{t.label}</span>
+        <span className="mini__label">
+          {t.label}
+          {t.state === 'done' && <span className="muted"> ・終了</span>}
+        </span>
         <span className="mini__time tnum">{timeText(t, now)}</span>
         <span className="mini__bar" aria-hidden="true">
           <span className={`mini__fill mini__fill--${stepTone(t)}`} style={{ width: `${(1 - p) * 100}%` }} />

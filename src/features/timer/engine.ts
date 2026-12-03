@@ -206,6 +206,15 @@ export function remainingMs(t: Timer, now: number): number {
   return 0;
 }
 
+/**
+ * Remaining time to show. A stopped or finished timer shows the length it would run again
+ * (its first step, which "restart" begins with) instead of 0:00, so it stays recognizable.
+ */
+export function displayRemainingMs(t: Timer, now: number): number {
+  if (t.state === 'done' && t.type !== 'stopwatch') return t.steps[0]?.durationMs ?? 0;
+  return remainingMs(t, now);
+}
+
 /** 0..1 progress of the current step. */
 export function progress(t: Timer, now: number): number {
   if (t.type === 'stopwatch') return 0;

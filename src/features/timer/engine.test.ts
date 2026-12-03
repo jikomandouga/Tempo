@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advance, countdown, elapsedMs, extend, interval, isDue, isLoggable, lap, pause, pomodoro, progress,
-  remainingMs, restart, resume, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
+  displayRemainingMs, remainingMs, restart, resume, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
 } from './engine';
 
 const T0 = 1_700_000_000_000;
@@ -177,5 +177,13 @@ describe('stopwatch', () => {
     const { timer, partial } = stop(t, T0 + 15_000);
     expect(timer.state).toBe('done');
     expect(partial?.activeMs).toBe(10_000);
+  });
+});
+
+describe('displayRemainingMs', () => {
+  it('shows the set length of a stopped countdown instead of 0:00', () => {
+    const t = countdown('資料', 25 * 60_000, 1_000);
+    expect(displayRemainingMs(stop(t, 61_000).timer, 61_000)).toBe(25 * 60_000);
+    expect(displayRemainingMs(t, 61_000)).toBe(24 * 60_000);
   });
 });
