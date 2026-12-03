@@ -3,6 +3,7 @@ import { db } from '../../db/db';
 import { moveBlocks } from '../../db/actions';
 import { addDays, dayStart, fmtClock, nextDayStart } from '../../lib/time';
 import { toast } from '../../store/toast';
+import { undoToast } from '../../store/undoToast';
 import { pushDown } from './planner';
 
 export async function extendAndPush(blockId: string, newEnd: number) {
@@ -16,12 +17,13 @@ export async function extendAndPush(blockId: string, newEnd: number) {
     .filter((x) => x.end > d0)
     .toArray();
   const r = pushDown(sameDay, b.id, newEnd, d1);
-  await moveBlocks('予定を延長して押し下げ', r.moves, { id: b.id, end: newEnd });
+  const entry = await moveBlocks('予定を延長して押し下げ', r.moves, { id: b.id, end: newEnd });
   const parts = [`「${b.title || '予定'}」を ${fmtClock(newEnd)} まで延長`];
   if (r.moves.length) parts.push(`後ろの${r.moves.length}件を押し下げ`);
   if (r.hitsHard) parts.push('固定の予定と重なっています');
   if (r.overflow.length) parts.push(`${r.overflow.length}件は日付をまたぐため動かしていません`);
-  toast({ key: 'undo', message: parts.join('・'), tone: r.hitsHard || r.overflow.length ? 'warn' : 'success' });
+  // An inline 元に戻す: touch devices have no Ctrl+Z.
+  undoToast(parts.join('・'), entry, r.hitsHard || r.overflow.length ? 'warn' : 'success');
 }
 
 const FIVE = 5 * 60_000;

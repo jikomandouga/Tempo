@@ -187,7 +187,9 @@ export function planSchedule(inp: PlanInput): PlanResult {
         // A displaced block may also sit as close as possible to where it was (end of a gap before it).
         if (it.block) {
           const near = Math.min(Math.max(it.block.start, slot.s), slot.e - remaining);
-          if (near > slot.s) starts.push(Math.floor(near / STEP) * STEP);
+          // Snapping down must not leave the gap (a hard block may end off the 15-min grid).
+          const snapped = Math.floor(near / STEP) * STEP;
+          if (snapped > slot.s) starts.push(snapped);
         }
         for (const start of starts) {
           const room = slot.e - start;

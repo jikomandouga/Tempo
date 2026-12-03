@@ -47,6 +47,19 @@ describe('idle spans', () => {
   });
 });
 
+describe('breaks', () => {
+  it('being away during a Pomodoro break is not idle; work steps and stopwatches still are', () => {
+    const steps = [
+      { label: '集中', durationMs: 25 * MIN, kind: 'work' as const },
+      { label: '休憩', durationMs: 15 * MIN, kind: 'break' as const },
+    ];
+    const span: [number, number] = [T0, T0 + 20 * MIN];
+    expect(runningPart(timer({ type: 'pomodoro', steps, stepIndex: 1 }), span)).toBeNull();
+    expect(runningPart(timer({ type: 'pomodoro', steps, stepIndex: 0 }), span)).toEqual(span);
+    expect(runningPart(timer(), span)).toEqual(span);
+  });
+});
+
 describe('excludeIdle', () => {
   it('subtracts from a session that ended during the idle span and from the running step when logged; undo restores both', async () => {
     await db.sessions.add(session());

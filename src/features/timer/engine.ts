@@ -272,6 +272,8 @@ export function extend(t: Timer, ms: number, now: number): Timer {
   if (t.state === 'paused') return { ...t, remainingMs: (t.remainingMs ?? 0) + ms };
   // A reset countdown is waiting to be started: grow its length instead of starting it.
   if (t.reset && t.type === 'countdown') return setTime(t, (t.steps[0]?.durationMs ?? 0) + ms, now);
+  // A reset Pomodoro/interval restarts from its first step with 開始; +5分 has no clear meaning.
+  if (t.reset) return t;
   // Re-arm a finished timer as a fresh segment: the previous run was already logged,
   // so elapsed/start must reset or the next session would double-count it.
   return {

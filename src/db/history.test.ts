@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
 import { clearHistory, redo, revert, undo, useHistory } from './history';
-import { createBlock, createTask, deleteBlock, deleteTask, nudgeBlock, scheduleTask, updateBlock } from './actions';
+import { createBlock, createTask, deleteBlock, deleteTask, moveBlocks, nudgeBlock, scheduleTask, updateBlock } from './actions';
 import { deleteSeriesFrom, ensureOccurrences, setRepeat } from './recurring';
 import { presetRule } from '../lib/recurrence';
 import { addDays, dayStart, HOUR, MIN } from '../lib/time';
@@ -15,6 +15,19 @@ beforeEach(async () => {
 });
 
 describe('undo/redo', () => {
+  it('push-down returns an entry; reverting it restores the extended and the pushed blocks', async () => {
+    const d = addDays(dayStart(Date.now()), 1);
+    const a = await createBlock({ title: 'A', start: d + 9 * HOUR, end: d + 10 * HOUR });
+    const b = await createBlock({ title: 'B', start: d + 10 * HOUR, end: d + 11 * HOUR });
+    const entry = await moveBlocks('押し下げ', [{ id: b.id, start: d + 10.5 * HOUR, end: d + 11.5 * HOUR }], { id: a.id, end: d + 10.5 * HOUR });
+    expect(entry).not.toBeNull();
+    expect((await db.blocks.get(b.id))?.start).toBe(d + 10.5 * HOUR);
+    expect(await revert(entry!)).toBe(true);
+    expect((await db.blocks.get(a.id))?.end).toBe(d + 10 * HOUR);
+    expect((await db.blocks.get(b.id))?.start).toBe(d + 10 * HOUR);
+  });
+
+
   it('undoes and redoes a create', async () => {
     const b = await createBlock({ title: 'A', start: day + 9 * HOUR, end: day + 10 * HOUR });
     expect(await db.blocks.count()).toBe(1);

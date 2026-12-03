@@ -167,12 +167,13 @@ export async function placeTask(task: Task, start: number) {
   return undoableEntry('タスクを配置', () => addBlock({ title: task.title, taskId: task.id, start, end: start + task.estimateMin * MIN }));
 }
 
-/** Move several blocks at once (push-down). */
+/** Move several blocks at once (push-down); returns the undo entry (null if nothing changed). */
 export async function moveBlocks(label: string, moves: { id: string; start: number; end: number }[], extra?: { id: string; end: number }) {
-  return undoable(label, async () => {
+  const [, entry] = await undoableEntry(label, async () => {
     if (extra) await db.blocks.update(extra.id, { end: extra.end });
     for (const m of moves) await db.blocks.update(m.id, { start: m.start, end: m.end });
   });
+  return entry;
 }
 
 export interface PlanApply {

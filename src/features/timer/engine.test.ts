@@ -60,6 +60,17 @@ describe('countdown', () => {
   });
 });
 
+const MIN_ = 60_000;
+describe('extend after reset', () => {
+  it('+5分 leaves a reset Pomodoro waiting (also after skipping to a break)', () => {
+    const r1 = stop(pomodoro('p', cfg, T0), T0 + MIN_).timer;
+    expect(extend(r1, 5 * MIN_, T0 + 2 * MIN_)).toBe(r1);
+    const r2 = stop(skip(pomodoro('p', cfg, T0), T0 + MIN_).timer, T0 + 2 * MIN_).timer;
+    const e = extend(r2, 5 * MIN_, T0 + 3 * MIN_);
+    expect(e).toMatchObject({ state: 'done', reset: true });
+  });
+});
+
 describe('pomodoro', () => {
   it('builds work/break steps with a long break at the end', () => {
     const t = pomodoro('p', cfg, T0);

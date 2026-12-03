@@ -159,7 +159,7 @@ export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg'
           <Icon name="lap" size={isz} />
         </button>
       )}
-      {t.type !== 'stopwatch' && (
+      {t.type !== 'stopwatch' && !(t.reset && t.type !== 'countdown') && (
         <button className="btn" onClick={() => C.extendTimer(t.id, 5)} aria-label="5分延長">
           +5分
         </button>
@@ -269,11 +269,17 @@ function MiniTimer({ t, now, isBig, onToggleBig }: { t: Timer; now: number; isBi
 
 function NewTimer() {
   const [mode, setMode] = useState<'none' | 'custom' | 'interval'>('none');
-  const [min, setMin] = useState(10);
+  // Number fields keep the typed text, so they can be cleared and retyped; the form's
+  // required/min/max validation runs before anything is started or saved.
+  const [minText, setMin] = useState('10');
   const [label, setLabel] = useState('');
-  const [work, setWork] = useState(40);
-  const [rest, setRest] = useState(20);
-  const [rounds, setRounds] = useState(8);
+  const [workText, setWork] = useState('40');
+  const [restText, setRest] = useState('20');
+  const [roundsText, setRounds] = useState('8');
+  const min = Math.round(Number(minText));
+  const work = Math.round(Number(workText));
+  const rest = Math.round(Number(restText));
+  const rounds = Math.round(Number(roundsText));
 
   return (
     <section className="card" aria-label="新しいタイマー">
@@ -309,7 +315,7 @@ function NewTimer() {
         >
           <input className="input" placeholder="ラベル(任意)" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="ラベル" />
           <label className="num">
-            <input className="input tnum" type="number" required min={1} max={1440} step={1} value={min} onChange={(e) => setMin(Number(e.target.value))} aria-label="分" />
+            <input className="input tnum" type="number" required min={1} max={1440} step={1} value={minText} onChange={(e) => setMin(e.target.value)} aria-label="分" />
             分
           </label>
           <button className="btn btn--primary">開始</button>
@@ -342,15 +348,15 @@ function NewTimer() {
           <input className="input" placeholder="ラベル(任意)" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="ラベル" />
           <label className="num">
             ワーク
-            <input className="input tnum" type="number" required min={1} max={3600} step={1} value={work} onChange={(e) => setWork(Number(e.target.value))} />秒
+            <input className="input tnum" type="number" required min={1} max={3600} step={1} value={workText} onChange={(e) => setWork(e.target.value)} />秒
           </label>
           <label className="num">
             レスト
-            <input className="input tnum" type="number" required min={0} max={3600} step={1} value={rest} onChange={(e) => setRest(Number(e.target.value))} />秒
+            <input className="input tnum" type="number" required min={0} max={3600} step={1} value={restText} onChange={(e) => setRest(e.target.value)} />秒
           </label>
           <label className="num">
             ×
-            <input className="input tnum" type="number" required min={1} max={99} step={1} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} aria-label="回数" />
+            <input className="input tnum" type="number" required min={1} max={99} step={1} value={roundsText} onChange={(e) => setRounds(e.target.value)} aria-label="回数" />
           </label>
           <button className="btn btn--primary">開始</button>
           <button

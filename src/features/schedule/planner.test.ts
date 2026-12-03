@@ -64,6 +64,22 @@ describe('planner', () => {
     expect(mv.start).toBe(at(MON, 12.5)); // nearest free spot to its original 13:00
   });
 
+  it('a displaced block never snaps back into a hard block that ends off the grid', () => {
+    const r = planSchedule({
+      ...base,
+      blocks: [
+        block('mtg', at(MON, 9), at(MON, 10) + 5 * MIN, { kind: 'hard' }),
+        block('hard2', at(MON, 10) + 44 * MIN, at(MON, 18), { kind: 'hard' }),
+        // Collides with hard2; the only room is 10:05-10:44.
+        block('flex', at(MON, 10) + 10 * MIN, at(MON, 10) + 45 * MIN),
+      ],
+      tasks: [],
+    });
+    const mv = r.changes.find((c) => c.kind === 'move')!;
+    expect(mv.start).toBeGreaterThanOrEqual(at(MON, 10) + 5 * MIN);
+    expect(mv.end).toBeLessThanOrEqual(at(MON, 10) + 44 * MIN);
+  });
+
   it('splits by min chunk and reports overflow', () => {
     const r = planSchedule({
       ...base,

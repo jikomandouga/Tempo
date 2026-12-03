@@ -32,6 +32,8 @@ export function idleWithin(t: Pick<Timer, 'idleSpans'>, start: number, end: numb
  */
 export function runningPart(t: Timer, span: Span): Span | null {
   if (t.state !== 'running') return null;
+  // Breaks are never recorded as focus, so being away during one is expected.
+  if (t.steps[t.stepIndex]?.kind === 'break') return null;
   const from = Math.max(span[0], t.resumedAt ?? span[0]);
   return from < span[1] ? [from, span[1]] : null;
 }

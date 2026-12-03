@@ -2,7 +2,7 @@ import { type Entry, redo, revert, undo } from '../db/history';
 import { toast } from './toast';
 
 /** A toast whose "元に戻す" reverts exactly this step (if nothing changed it since). */
-export function undoToast(message: string, entry: Entry | null, tone?: 'info' | 'success') {
+export function undoToast(message: string, entry: Entry | null, tone?: 'info' | 'success' | 'warn') {
   toast({
     message,
     tone,

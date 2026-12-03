@@ -5,6 +5,7 @@ import { notifyPermission, requestNotifyPermission } from '../../adapters/notify
 import { playAlarm, setVolume, unlockAudio } from '../../adapters/audio';
 import { Icon } from '../../design/Icon';
 import { useModalDialog } from '../../design/useModalDialog';
+import { NumInput } from '../../design/NumInput';
 import { Seg } from '../../design/Seg';
 import { isStandalone, promptInstall, useCanInstall } from '../../adapters/install';
 import { useUI } from '../../store/ui';
@@ -217,17 +218,7 @@ export function SettingsDialog() {
           ).map(([k, l]) => (
             <label key={k} className="num-field">
               <span>{l}</span>
-              <input
-                className="input tnum"
-                type="number"
-                min={1}
-                max={k === 'setsBeforeLong' ? 12 : 240}
-                value={s.pomodoro[k]}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  if (v > 0) void pomo({ [k]: v });
-                }}
-              />
+              <NumInput className="input tnum" min={1} max={k === 'setsBeforeLong' ? 12 : 240} value={s.pomodoro[k]} onCommit={(v) => void pomo({ [k]: v })} />
             </label>
           ))}
         </div>
@@ -332,17 +323,12 @@ export function SettingsDialog() {
         </div>
         <label className="num-field">
           <span>操作がない時間をたずねる(分・0でオフ)</span>
-          <input
+          <NumInput
             className="input tnum"
-            type="number"
             min={0}
             max={120}
-            step={5}
             value={s.idleMin}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              if (Number.isFinite(v) && v >= 0 && v <= 120) void updateSettings({ idleMin: v });
-            }}
+            onCommit={(v) => void updateSettings({ idleMin: v })}
           />
         </label>
         <p className="note small">
@@ -419,17 +405,7 @@ export function SettingsDialog() {
         <h3>1日の始まり</h3>
         <label className="num-field">
           <span>タイムラインを開く時刻(過去・未来の日)</span>
-          <input
-            className="input tnum"
-            type="number"
-            min={0}
-            max={23}
-            value={s.dayStartHour}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              if (v >= 0 && v <= 23) void updateSettings({ dayStartHour: v });
-            }}
-          />
+          <NumInput className="input tnum" min={0} max={23} value={s.dayStartHour} onCommit={(v) => void updateSettings({ dayStartHour: v })} />
         </label>
       </section>
     </dialog>
