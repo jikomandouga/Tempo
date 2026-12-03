@@ -45,3 +45,17 @@ test('parallel by default, reset vs finished, edit time, show large', async ({ p
   await expect(big).toHaveCount(0);
   await expect(ten).toBeVisible();
 });
+
+test('rename a timer inline; empty name returns to the automatic one', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '5分', exact: true }).click();
+  const list = page.getByRole('region', { name: '並列タイマー' });
+  await list.getByRole('button', { name: /^5分タイマー。クリックで名前を変更/ }).click();
+  await page.keyboard.type('お湯');
+  await page.keyboard.press('Enter');
+  await expect(list.getByRole('listitem', { name: 'お湯' })).toBeVisible();
+  await list.getByRole('button', { name: /^お湯。クリックで名前を変更/ }).click();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Enter');
+  await expect(list.getByRole('listitem', { name: '5分タイマー' })).toBeVisible();
+});

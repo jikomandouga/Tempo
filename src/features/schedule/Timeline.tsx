@@ -9,7 +9,7 @@ import { layoutColumns } from '../../lib/layout';
 import { addDays, fmtClock, fmtMinutes, isSameDay, MIN, nextDayStart } from '../../lib/time';
 import { ruleLabel } from '../../lib/recurrence';
 import { useUI } from '../../store/ui';
-import { startCountdown } from '../timer/controls';
+import { startCountdown, togglePause } from '../timer/controls';
 import { extendAndPush, offerApplyToFollowing, removeBlockWithUndo, RepeatMenu, useEnsureOccurrences, usePlanPreview, useRecurrences } from './blockUi';
 import { proposePlan } from './plan';
 
@@ -46,7 +46,13 @@ function span(b: Block, day: number, dayMin: number) {
   return { s, e: Math.max(e, s + 5) };
 }
 
-export function startForBlock(b: Block, now: number) {
+/**
+ * Space / ▶ on a block (DESIGN.md 2.2: 開始/一時停止): if the block already has an unfinished
+ * timer, pause or resume it instead of starting a second one.
+ */
+export async function startForBlock(b: Block, now: number) {
+  const existing = await db.timers.filter((t) => t.blockId === b.id && t.state !== 'done').first();
+  if (existing) return togglePause(existing);
   const inProgress = now >= b.start && now < b.end;
   const ms = inProgress ? b.end - now : b.end - b.start;
   return startCountdown(b.title || '予定', Math.max(1, ms / MIN), { taskId: b.taskId, blockId: b.id });
@@ -448,8 +454,13 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                   )}
                   {selected && !editing && (
                     <div className="block__actions" onPointerDown={(e) => e.stopPropagation()}>
-                      <button className="btn btn--icon btn--tiny" onClick={() => startForBlock(b, Date.now())} aria-label="タイマー開始 (Space)" title="タイマー開始 (Space)">
-                        <Icon name="play" size={12} />
+                      <button
+                        className="btn btn--icon btn--tiny"
+                        onClick={() => startForBlock(b, Date.now())}
+                        aria-label={runningBlockIds.has(b.id) ? 'タイマーを一時停止 (Space)' : 'タイマー開始 (Space)'}
+                        title={runningBlockIds.has(b.id) ? 'タイマーを一時停止 (Space)' : 'タイマー開始 (Space)'}
+                      >
+                        <Icon name={runningBlockIds.has(b.id) ? 'pause' : 'play'} size={12} />
                       </button>
                       <button
                         className="btn btn--icon btn--tiny"

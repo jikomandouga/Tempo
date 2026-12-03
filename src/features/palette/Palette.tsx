@@ -104,7 +104,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         id: 'plan-day',
         label: 'おまかせ配置(表示中の日)',
         keywords: 'auto schedule plan 自動 配置 再配置 計画',
-        run: () => (ui.view === 'focus' && ui.setView('today'), proposePlan(dayStart(ui.day), addDays(ui.day, 1))),
+        run: () => (ui.view !== 'today' && ui.view !== 'week' && ui.setView('today'), proposePlan(dayStart(ui.day), addDays(ui.day, 1))),
       },
       {
         id: 'plan-week',
@@ -120,7 +120,18 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       { id: 'undo', label: '元に戻す', hint: 'Ctrl Z', keywords: 'undo', run: () => undoWithToast() },
       { id: 'redo', label: 'やり直す', hint: 'Ctrl Shift Z', keywords: 'redo', run: () => redoWithToast() },
       { id: 'inbox', label: ui.inboxOpen ? 'Inbox を閉じる' : 'Inbox を開く', keywords: 'inbox タスク', run: () => ui.toggleInbox() },
-      { id: 'newtask', label: 'タスクを追加…', hint: 'N', keywords: 'task new', run: () => setTimeout(() => document.getElementById('quickadd')?.focus(), 0) },
+      {
+        id: 'newtask',
+        label: 'タスクを追加…',
+        hint: 'N',
+        keywords: 'task new',
+        run: () => {
+          // Same as the N key: the Inbox (with the quick-add field) lives in Today/Week.
+          if (ui.view !== 'today' && ui.view !== 'week') ui.setView('today');
+          if (!ui.inboxOpen) ui.toggleInbox();
+          setTimeout(() => document.getElementById('quickadd')?.focus(), 0);
+        },
+      },
       {
         id: 'theme',
         label: `テーマ: ${settings.theme === 'system' ? 'システム' : settings.theme === 'light' ? 'ライト' : 'ダーク'} → 切替`,

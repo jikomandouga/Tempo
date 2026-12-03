@@ -161,6 +161,11 @@ export async function scheduleTask(task: Task, start: number) {
   return undoable('タスクを配置', () => addBlock({ title: task.title, taskId: task.id, start, end: start + task.estimateMin * MIN }));
 }
 
+/** Like scheduleTask, but returns the undo entry (for a toast with 元に戻す). */
+export async function placeTask(task: Task, start: number) {
+  return undoableEntry('タスクを配置', () => addBlock({ title: task.title, taskId: task.id, start, end: start + task.estimateMin * MIN }));
+}
+
 /** Move several blocks at once (push-down). */
 export async function moveBlocks(label: string, moves: { id: string; start: number; end: number }[], extra?: { id: string; end: number }) {
   return undoable(label, async () => {

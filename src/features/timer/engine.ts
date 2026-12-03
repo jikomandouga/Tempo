@@ -401,3 +401,11 @@ export function setTime(t: Timer, ms: number, now: number): Timer {
   const spec: TimerSpec | undefined = t.spec?.type === 'countdown' ? { ...t.spec, minutes: v / MIN } : t.spec;
   return { ...t, steps, spec, reset: true, label: autoLabel && spec ? specTitle(spec) : t.label };
 }
+
+/** Rename a timer. An empty name goes back to the automatic one (「25分タイマー」…). */
+export function rename(t: Timer, label: string): Timer {
+  const v = label.trim().slice(0, 80);
+  const spec = t.spec ? { ...t.spec, label: v } : undefined;
+  const auto = spec ? specTitle({ ...spec, label: '' }) : t.label;
+  return { ...t, label: v || auto, spec };
+}

@@ -8,6 +8,7 @@ import { Icon } from '../../design/Icon';
 import { parseQuickInput } from '../../lib/nlparse';
 import { fmtClock, fmtDay, fmtMinutes, HOUR } from '../../lib/time';
 import { TaskEditor } from './TaskEditor';
+import { placeTaskToday } from '../schedule/placeToday';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import { startCountdown } from '../timer/controls';
@@ -90,6 +91,11 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
       {!done && (
         <button className="btn btn--icon btn--ghost" onClick={() => startCountdown(task.title, task.estimateMin, { taskId: task.id })} aria-label={`${task.title} のタイマーを開始`} title="タイマー開始">
           <Icon name="play" size={14} />
+        </button>
+      )}
+      {task.status === 'inbox' && (
+        <button className="btn btn--icon btn--ghost task__del" onClick={() => void placeTaskToday(task)} aria-label={`${task.title} を今日の空き時間に配置`} title="今日の空き時間に配置">
+          <Icon name="calendar" size={14} />
         </button>
       )}
       <button className="btn btn--icon btn--ghost task__del" onClick={() => setEditing(true)} aria-label={`${task.title} を編集`} title="編集">

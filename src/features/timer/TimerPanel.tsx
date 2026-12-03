@@ -89,6 +89,57 @@ export function TimeEdit({ t, now, className }: { t: Timer; now: number; classNa
   );
 }
 
+/** The timer's name; click it to rename (empty = back to the automatic name). */
+export function LabelEdit({ t, className, as: Tag = 'div' }: { t: Timer; className: string; as?: 'div' | 'span' | 'h1' }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const done = useRef(false);
+  if (draft === null) {
+    return (
+      <Tag className={className} title={t.label}>
+        <button
+          type="button"
+          className="labeledit"
+          onClick={() => {
+            done.current = false;
+            setDraft(t.label);
+          }}
+          aria-label={`${t.label}。クリックで名前を変更`}
+        >
+          {t.label}
+        </button>
+      </Tag>
+    );
+  }
+  const commit = () => {
+    if (done.current) return;
+    done.current = true;
+    if (draft.trim() !== t.label) void C.renameTimer(t.id, draft);
+    setDraft(null);
+  };
+  return (
+    <Tag className={className}>
+      <input
+        className="labeledit labeledit--input"
+        value={draft}
+        autoFocus
+        maxLength={80}
+        aria-label="タイマーの名前。Enterで確定、Escで取り消し(空にすると自動の名前)"
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit();
+          if (e.key === 'Escape') {
+            done.current = true;
+            setDraft(null);
+          }
+          e.stopPropagation();
+        }}
+      />
+    </Tag>
+  );
+}
+
 export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg' }) {
   const big = size === 'lg';
   const isz = big ? 22 : 16;
@@ -161,9 +212,7 @@ function PrimaryCard({ t, now }: { t: Timer; now: number }) {
         <TimeEdit t={t} now={now} className="primary__time tnum" />
         <div className="primary__step">{stepInfo(t)}</div>
       </Ring>
-      <div className="primary__label" title={t.label}>
-        {t.label}
-      </div>
+      <LabelEdit t={t} className="primary__label" />
       <TimerControls t={t} />
       {t.laps.length > 0 && (
         <ol className="laps tnum">
@@ -189,8 +238,8 @@ function MiniTimer({ t, now, isBig, onToggleBig }: { t: Timer; now: number; isBi
   return (
     <li className={`mini mini--${t.state}${isBig ? ' is-big' : ''}`} aria-label={t.label}>
       <div className="mini__main">
-        <span className="mini__label" title={t.label}>
-          {t.label}
+        <span className="mini__label">
+          <LabelEdit t={t} as="span" className="mini__name" />
           {t.state === 'done' && <span className="muted"> ・{doneWord(t)}</span>}
           {isBig && <span className="mini__badge">大きく表示中</span>}
         </span>

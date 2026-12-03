@@ -2570,3 +2570,69 @@ kbd {
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
+
+/* Reduced motion (DESIGN.md 4.4): durations are already 0 via tokens; also stop the endless
+   pulse and the hover/press nudges, which would otherwise still jump. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .pulse {
+    animation: none;
+  }
+  :root:not([data-motion='full']) :is(.btn, .chip, .tile, .orbit):is(:hover, :active) {
+    transform: none;
+  }
+}
+:root[data-motion='reduce'] .pulse {
+  animation: none;
+}
+:root[data-motion='reduce'] :is(.btn, .chip, .tile, .orbit):is(:hover, :active) {
+  transform: none;
+}
+
+/* Click-to-rename timer name: plain text until hovered. */
+.labeledit {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+  margin: 0 -5px;
+  max-width: calc(100% + 10px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  cursor: text;
+}
+.labeledit:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+.labeledit--input {
+  width: min(100%, 24ch);
+  background: var(--surface);
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  text-align: inherit;
+}
+.mini .labeledit {
+  margin: 0;
+  padding: 0 3px;
+  max-width: 100%;
+}
+.mini .labeledit:hover {
+  background: var(--surface);
+}
+.mini__name {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+.focus__bar-tools {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

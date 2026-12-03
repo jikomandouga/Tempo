@@ -25,3 +25,13 @@ test('edit a task: estimate, deadline, energy; undo restores it', async ({ page 
   await expect(item).toContainText('45分');
   await expect(item).not.toContainText('締切');
 });
+
+test('place a task into today without dragging (touch-friendly)', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-03T10:02:00+09:00') });
+  await page.goto('/');
+  await page.locator('#quickadd').fill('請求書の確認 30分');
+  await page.locator('#quickadd').press('Enter');
+  await page.getByRole('button', { name: '請求書の確認 を今日の空き時間に配置' }).click();
+  await expect(page.getByRole('listitem', { name: /10:05〜10:35 請求書の確認/ })).toBeVisible();
+  await expect(page.locator('.toasts')).toContainText('10:05〜10:35 に配置しました');
+});

@@ -6,7 +6,7 @@ import { Ring } from '../timer/Ring';
 import { progress } from '../timer/engine';
 import { dismissTimer, primaryTimer, startPomodoro, togglePause } from '../timer/controls';
 import { Presets, usePresets } from '../timer/Presets';
-import { doneCaption, stepTone, TimeEdit, timeText, TimerControls } from '../timer/TimerPanel';
+import { doneCaption, LabelEdit, stepTone, TimeEdit, timeText, TimerControls } from '../timer/TimerPanel';
 
 /** Screen Wake Lock, re-acquired when the tab becomes visible again. */
 function useWakeLock(enabled: boolean) {
@@ -61,6 +61,26 @@ const readSide = (): boolean | null => {
   }
 };
 
+
+/** Fullscreen for Focus (DESIGN.md 2.1); follows changes made by the browser (e.g. Esc). */
+function useFullscreen() {
+  const [on, setOn] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement);
+  useEffect(() => {
+    const h = () => setOn(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', h);
+    return () => {
+      document.removeEventListener('fullscreenchange', h);
+      // Leaving Focus also leaves fullscreen.
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, []);
+  const supported = typeof document !== 'undefined' && !!document.fullscreenEnabled;
+  const toggle = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void document.documentElement.requestFullscreen().catch(() => undefined);
+  };
+  return { on, supported, toggle };
+}
 /** A compact ring card for each timer (the centered one included, marked); click to bring it to the center. */
 function OrbitTimer({ t, now, index, isCenter, onFocus, onDismiss }: { t: Timer; now: number; index: number; isCenter: boolean; onFocus: () => void; onDismiss: () => void }) {
   const done = t.state === 'done';
@@ -104,6 +124,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
   // Without a choice, the panel opens only when there is something in it.
   const sideOpen = sidePref ?? presets.length > 0;
   const awake = useWakeLock(keepAwake);
+  const fs = useFullscreen();
   const vw = useViewportWidth();
   const t = primaryTimer(timers, focusId);
   const tid = t?.id;
@@ -172,9 +193,16 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
           <button className="btn btn--ghost" onClick={() => setView('today')}>
             <Icon name="chevL" /> Today に戻る <kbd>Esc</kbd>
           </button>
-          <button className={`btn btn--ghost ${sideOpen ? 'is-on' : ''}`} onClick={toggleSide} aria-pressed={sideOpen} aria-controls="focus-side">
-            <Icon name="bookmark" size={16} /> 保存したタイマー
-          </button>
+          <span className="focus__bar-tools">
+            {fs.supported && (
+              <button className="btn btn--ghost" onClick={fs.toggle} title={fs.on ? '全画面を終了' : '全画面で表示'}>
+                <Icon name={fs.on ? 'shrink' : 'expand'} size={16} /> {fs.on ? '全画面を終了' : '全画面'}
+              </button>
+            )}
+            <button className={`btn btn--ghost ${sideOpen ? 'is-on' : ''}`} onClick={toggleSide} aria-pressed={sideOpen} aria-controls="focus-side">
+              <Icon name="bookmark" size={16} /> 保存したタイマー
+            </button>
+          </span>
         </div>
 
         {t ? (
@@ -185,7 +213,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
                 {t.state === 'done' ? doneCaption(t) : `${t.steps[t.stepIndex]?.label ?? ''}${t.state === 'paused' ? '・一時停止中' : ''}`}
               </div>
             </Ring>
-            <h1 className="focus__label">{t.label}</h1>
+            <LabelEdit t={t} as="h1" className="focus__label" />
             <TimerControls t={t} size="lg" />
           </div>
         ) : (

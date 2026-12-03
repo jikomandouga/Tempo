@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advance, countdown, elapsedMs, extend, interval, isDue, isLoggable, lap, pause, pomodoro, progress,
-  displayRemainingMs, minutesText, remainingMs, restart, resume, setTime, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
+  displayRemainingMs, minutesText, remainingMs, rename, restart, resume, setTime, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
 } from './engine';
 
 const T0 = 1_700_000_000_000;
@@ -232,5 +232,16 @@ describe('minutesText', () => {
     expect(minutesText(90)).toBe('1時間30分');
     expect(minutesText(40 / 60)).toBe('40秒');
     expect(minutesText(80 / 60)).toBe('1分20秒');
+  });
+});
+
+describe('rename', () => {
+  it('sets a name (kept by setTime) and clears back to the automatic one', () => {
+    const t = timerFromSpec({ type: 'countdown', label: '', minutes: 25 }, T0, cfg);
+    const r = rename(t, ' お湯 ');
+    expect(r.label).toBe('お湯');
+    expect(specOfTimer(r)).toMatchObject({ label: 'お湯' });
+    expect(setTime(stop(r, T0 + 1000).timer, 60_000, T0).label).toBe('お湯');
+    expect(rename(r, '').label).toBe('25分タイマー');
   });
 });

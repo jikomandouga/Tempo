@@ -118,6 +118,7 @@ export const extendTimer = async (id: string, minutes: number) => {
   return t;
 };
 export const stopTimer = (id: string) => mutateTimer(id, E.stop);
+export const renameTimer = (id: string, label: string) => mutateTimer(id, (t) => E.rename(t, label));
 /** Type a new time (remaining time, or the length of a reset countdown). */
 export const setTimerTime = (id: string, ms: number) => mutateTimer(id, (t, now) => E.setTime(t, ms, now));
 export const skipStep = (id: string) => mutateTimer(id, E.skip);
