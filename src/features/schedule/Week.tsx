@@ -401,7 +401,7 @@ export function Week({ now }: { now: number }) {
                     .join(' ')}
                   style={{
                     top: s * ppm,
-                    height,
+                    height: Math.max(8, height - 2),
                     left: `calc(${((col + (isDragged ? 0 : pl.col / pl.cols)) / 7) * 100}% + 2px)`,
                     width: `calc(${100 / 7 / (isDragged ? 1 : pl.cols)}% - 4px)`,
                   }}

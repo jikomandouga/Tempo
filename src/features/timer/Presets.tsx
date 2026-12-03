@@ -105,8 +105,8 @@ export function Presets() {
         <Icon name="bookmark" size={14} /> 保存したタイマー <span className="count">{presets.length}</span>
       </h2>
       {presets.length === 0 ? (
-        <p className="muted small">
-          よく使うタイマーは、実行中のタイマーの <Icon name="bookmark" size={12} /> や「新しいタイマー」の「保存」で登録できます。複数にチェックを入れると同時に開始できます。
+        <p className="muted small presets__hint" title="複数にチェックを入れると同時に開始できます">
+          タイマーの <Icon name="bookmark" size={12} /> で保存すると、ここからすぐ開始できます。
         </p>
       ) : (
         <ul className="preset-list">

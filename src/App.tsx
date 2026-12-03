@@ -2,6 +2,8 @@ import { useEffect, useMemo } from 'react';
 import { useSettings } from './db/settings';
 import { setVolume, unlockAudioOnGesture } from './adapters/audio';
 import { Icon } from './design/Icon';
+import { SlidingTabs } from './design/SlidingTabs';
+import { NowCard } from './features/timer/NowCard';
 import { Toasts } from './design/Toasts';
 import { Focus } from './features/focus/Focus';
 import { Inbox } from './features/inbox/Inbox';
@@ -142,7 +144,7 @@ export default function App() {
           <img src="/icon.svg" alt="" width={24} height={24} />
           <span>Tempo</span>
         </div>
-        <nav className="tabs" aria-label="画面">
+        <SlidingTabs label="画面" activeKey={view}>
           <button className={`tab ${view === 'today' ? 'is-on' : ''}`} aria-current={view === 'today' ? 'page' : undefined} onClick={() => setView('today')}>
             Today
           </button>
@@ -155,13 +157,16 @@ export default function App() {
           <button className={`tab tab--minor ${view === 'insights' ? 'is-on' : ''}`} aria-current={view === 'insights' ? 'page' : undefined} onClick={() => setView('insights')} title="Insights (I)" aria-label="Insights">
             <Icon name="chart" size={16} /> <span className="tab__text">Insights</span>
           </button>
-        </nav>
+        </SlidingTabs>
         <button className="search" onClick={() => setPalette(true)} aria-label="コマンドパレットを開く (Ctrl+K)">
           <Icon name="search" size={16} />
           <span>検索・コマンド・クイック追加</span>
           <kbd>Ctrl K</kbd>
         </button>
         <div className="topbar__right">
+          <button className="btn btn--ghost btn--icon topbar__search" onClick={() => setPalette(true)} aria-label="検索・コマンド (Ctrl+K)">
+            <Icon name="search" />
+          </button>
           <button className="btn btn--ghost btn--icon" onClick={() => void undoWithToast()} disabled={!undoTop} aria-label={undoTop ? `元に戻す: ${undoTop} (Ctrl+Z)` : '元に戻す (Ctrl+Z)'} title={undoTop ? `元に戻す: ${undoTop} (Ctrl+Z)` : '元に戻す (Ctrl+Z)'}>
             <Icon name="undo" />
           </button>
@@ -190,6 +195,7 @@ export default function App() {
         </main>
       ) : (
         <main className={`bento ${inboxOpen ? '' : 'bento--noinbox'}`}>
+          <NowCard timers={list} now={now} />
           {inboxOpen && <Inbox />}
           <Timeline now={now} timers={list} />
           <div className="side">
@@ -198,6 +204,23 @@ export default function App() {
           </div>
         </main>
       )}
+
+      {/* Phone width: the screens move to a bottom tab bar (hidden by CSS on wider screens). */}
+      <nav className="tabbar" aria-label="画面">
+        {(
+          [
+            ['today', 'Today', 'timer'],
+            ['week', 'Week', 'calendar'],
+            ['focus', 'Focus', 'focus'],
+            ['insights', 'Insights', 'chart'],
+          ] as const
+        ).map(([v, label, icon]) => (
+          <button key={v} className={`tabbar__btn ${view === v ? 'is-on' : ''}`} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>
+            <Icon name={icon} size={20} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
 
       <div className="sr-only" aria-live="polite">
         {srText}

@@ -7,6 +7,10 @@ import './design/app.css';
 
 registerSW({ immediate: true });
 
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('demo')) {
+  void import('./dev/demo').then((m) => m.seedDemo(new URLSearchParams(location.search)));
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

@@ -5,7 +5,7 @@ import { useUI } from '../../store/ui';
 import { Ring } from '../timer/Ring';
 import { progress } from '../timer/engine';
 import { dismissTimer, primaryTimer, startPomodoro, togglePause } from '../timer/controls';
-import { Presets } from '../timer/Presets';
+import { Presets, usePresets } from '../timer/Presets';
 import { stepTone, timeText, TimerControls } from '../timer/TimerPanel';
 
 /** Screen Wake Lock, re-acquired when the tab becomes visible again. */
@@ -51,11 +51,13 @@ function useViewportWidth() {
 }
 
 const SIDE_KEY = 'tempo.focusSide';
-const readSide = () => {
+/** The viewer's explicit choice, or null when they never toggled the panel. */
+const readSide = (): boolean | null => {
   try {
-    return localStorage.getItem(SIDE_KEY) !== '0';
+    const v = localStorage.getItem(SIDE_KEY);
+    return v === null ? null : v !== '0';
   } catch {
-    return true;
+    return null;
   }
 };
 
@@ -90,7 +92,10 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
   const setFocusTimer = useUI((s) => s.setFocusTimer);
   const setView = useUI((s) => s.setView);
   const [keepAwake, setKeepAwake] = useState(false);
-  const [sideOpen, setSideOpen] = useState(readSide);
+  const [sidePref, setSidePref] = useState(readSide);
+  const presets = usePresets();
+  // Without a choice, the panel opens only when there is something in it.
+  const sideOpen = sidePref ?? presets.length > 0;
   const awake = useWakeLock(keepAwake);
   const vw = useViewportWidth();
   const t = primaryTimer(timers, focusId);
@@ -115,14 +120,13 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
   };
 
   const toggleSide = () => {
-    setSideOpen((v) => {
-      try {
-        localStorage.setItem(SIDE_KEY, v ? '0' : '1');
-      } catch {
-        /* per-viewer convenience only */
-      }
-      return !v;
-    });
+    const next = !sideOpen;
+    try {
+      localStorage.setItem(SIDE_KEY, next ? '1' : '0');
+    } catch {
+      /* per-viewer convenience only */
+    }
+    setSidePref(next);
   };
 
   // ←/→ cycle the centered timer, 1–9 pick one of the others.

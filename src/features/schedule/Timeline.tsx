@@ -321,19 +321,20 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
           {new Date(day).getMonth() + 1}月{new Date(day).getDate()}日
           <span className="muted">({'日月火水木金土'[new Date(day).getDay()]})</span>
         </h1>
-        <span className="muted small">予定 {fmtMinutes(plannedMin)}</span>
+        <span className="muted small timeline__planned">予定 {fmtMinutes(plannedMin)}</span>
         <div className="timeline__tools">
           <button
             className="btn btn--ghost"
             onClick={() => proposePlan(day, dayEnd)}
             disabled={dayEnd <= Date.now()}
+            aria-label="おまかせ配置"
             title="Inboxのタスクと重なった予定を、空いている時間に自動で配置する案を作ります(確定するまで変更されません)"
           >
-            <Icon name="sparkle" size={16} /> おまかせ配置
+            <Icon name="sparkle" size={16} /> <span className="btn__label">おまかせ配置</span>
           </button>
           {isToday && (
-            <button className="btn btn--ghost" onClick={() => useUI.getState().setShutdown(true)} title="今日の振り返りと、終わらなかったタスクの行き先を決めます">
-              <Icon name="moon" size={16} /> 1日の終わりに
+            <button className="btn btn--ghost" onClick={() => useUI.getState().setShutdown(true)} aria-label="1日の終わりに" title="今日の振り返りと、終わらなかったタスクの行き先を決めます">
+              <Icon name="moon" size={16} /> <span className="btn__label">1日の終わりに</span>
             </button>
           )}
         </div>
@@ -401,9 +402,11 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                     .join(' ')}
                   style={{
                     top: s * ppm,
-                    height,
+                    // 2px gap so back-to-back blocks read as separate items.
+                    height: Math.max(8, height - 2),
                     left: `calc(${(pl.col / pl.cols) * 100}% + 2px)`,
                     width: `calc(${100 / pl.cols}% - 4px)`,
+                    ...(live ? { '--p': `${(((now - b.start) / (b.end - b.start)) * 100).toFixed(1)}%` } : {}),
                   }}
                   onPointerDown={(e) => onBlockPointerDown(e, b, s, en)}
                   onDoubleClick={() => editBlock(b.id)}

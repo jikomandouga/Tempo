@@ -97,6 +97,22 @@ function EnergyStrip({ profile, label }: { profile: EnergySpan[]; label: string 
   );
 }
 
+/** Hour ticks under the 24-cell strips, so nobody has to count squares. */
+function EnergyTicks() {
+  return (
+    <div className="energy__ticks" aria-hidden="true">
+      <span />
+      <div>
+        {[0, 6, 12, 18, 24].map((h) => (
+          <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
+            {h}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const PERIODS = [7, 30, 90] as const;
 
 export function Insights({ now }: { now: number }) {
@@ -230,6 +246,7 @@ export function Insights({ now }: { now: number }) {
           ) : (
             <>
               <EnergyStrip profile={view.learned.profile} label="記録からの提案" />
+              <EnergyTicks />
               <div className="energy__legend small muted" aria-hidden="true">
                 <span className="energy__cell energy--high" /> 高 <span className="energy__cell energy--mid" /> 中 <span className="energy__cell energy--low" /> 低
               </div>
