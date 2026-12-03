@@ -184,14 +184,15 @@ function PrimaryCard({ t, now }: { t: Timer; now: number }) {
   );
 }
 
-function MiniTimer({ t, now, onExpand }: { t: Timer; now: number; onExpand: () => void }) {
+function MiniTimer({ t, now, isBig, onToggleBig }: { t: Timer; now: number; isBig: boolean; onToggleBig: () => void }) {
   const p = t.type === 'stopwatch' ? 0 : progress(t, now);
   return (
-    <li className={`mini mini--${t.state}`} aria-label={t.label}>
+    <li className={`mini mini--${t.state}${isBig ? ' is-big' : ''}`} aria-label={t.label}>
       <div className="mini__main">
         <span className="mini__label" title={t.label}>
           {t.label}
           {t.state === 'done' && <span className="muted"> ・{doneWord(t)}</span>}
+          {isBig && <span className="mini__badge">大きく表示中</span>}
         </span>
         <TimeEdit t={t} now={now} className="mini__time tnum" />
         <span className="mini__bar" aria-hidden="true">
@@ -203,8 +204,14 @@ function MiniTimer({ t, now, onExpand }: { t: Timer; now: number; onExpand: () =
         <button className="btn btn--ghost btn--icon" onClick={() => C.saveTimers([t])} aria-label={`${t.label} を保存`} title="保存">
           <Icon name="bookmark" size={14} />
         </button>
-        <button className="btn btn--ghost btn--icon" onClick={onExpand} aria-label={`${t.label} を大きく表示`} title="大きく表示">
-          <Icon name="expand" size={14} />
+        <button
+          className={`btn btn--ghost btn--icon${isBig ? ' is-on' : ''}`}
+          onClick={onToggleBig}
+          aria-pressed={isBig}
+          aria-label={isBig ? `${t.label} を小さく表示` : `${t.label} を大きく表示`}
+          title={isBig ? '小さく表示' : '大きく表示'}
+        >
+          <Icon name={isBig ? 'shrink' : 'expand'} size={14} />
         </button>
       </div>
     </li>
@@ -321,7 +328,7 @@ export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
   const setFocus = useUI((s) => s.setFocusTimer);
   // New timers join the parallel list; one is shown large only when the user asks for it.
   const big = timers.find((t) => t.id === focusId);
-  const others = timers.filter((t) => t.id !== big?.id);
+  // The list always holds every timer; the large card is an extra view of one of them.
   const active = timers.filter((t) => t.state !== 'done');
 
   return (
@@ -334,10 +341,10 @@ export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
           <p className="muted small">タイムラインの予定やInboxのタスクから ▶ で開始すると、実績が記録されます。</p>
         </section>
       )}
-      {others.length > 0 && (
+      {timers.length > 0 && (
         <section className="card" aria-label="並列タイマー">
           <h2 className="card__title">
-            並列タイマー <span className="count">{others.length}</span>
+            並列タイマー <span className="count">{timers.length}</span>
             {active.length > 1 && (
               <button
                 className="btn btn--ghost btn--small card__action"
@@ -349,8 +356,8 @@ export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
             )}
           </h2>
           <ul className="minis">
-            {others.map((t) => (
-              <MiniTimer key={t.id} t={t} now={now} onExpand={() => setFocus(t.id)} />
+            {timers.map((t) => (
+              <MiniTimer key={t.id} t={t} now={now} isBig={t.id === big?.id} onToggleBig={() => setFocus(t.id === big?.id ? undefined : t.id)} />
             ))}
           </ul>
         </section>

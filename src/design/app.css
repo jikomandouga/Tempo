@@ -2466,3 +2466,17 @@ kbd {
 .mini .timeedit:hover {
   background: var(--surface);
 }
+
+/* The timer also shown in the large card stays in the list, marked. */
+.mini.is-big {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.mini__badge {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  vertical-align: 1px;
+}

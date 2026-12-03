@@ -39,6 +39,8 @@ test('parallel by default, reset vs finished, edit time, show large', async ({ p
   await ten.getByRole('button', { name: '10分タイマー を大きく表示' }).click();
   const big = page.getByRole('region', { name: '大きく表示中のタイマー' });
   await expect(big).toContainText('10分タイマー');
+  await expect(ten).toContainText('大きく表示中'); // still listed with the others
+  await expect(list.getByRole('listitem')).toHaveCount(1);
   await big.getByRole('button', { name: /小さく表示/ }).click();
   await expect(big).toHaveCount(0);
   await expect(ten).toBeVisible();
