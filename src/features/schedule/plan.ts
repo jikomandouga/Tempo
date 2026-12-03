@@ -58,8 +58,13 @@ export async function proposePlan(from: number, to: number) {
     tasks,
     factor: (t) => (s.autoCorrect ? factorFor(f, t) : 1),
   });
+  // Nothing to show: say so instead of opening an empty panel.
+  if (!result.changes.length && !result.overflow.length && !result.warnings.length) {
+    usePlan.getState().close();
+    toast({ message: '動かす予定も、配置するタスクもありません' });
+    return;
+  }
   usePlan.setState({ result, from, to, chosen: new Set(result.changes.map((c) => c.group)) });
-  if (!result.changes.length && !result.overflow.length) toast({ message: '動かす予定も、配置するタスクもありません' });
 }
 
 export async function applyChosen() {

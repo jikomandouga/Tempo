@@ -217,7 +217,7 @@ export default function App() {
       ) : view === 'week' ? (
         <main className={`bento bento--week ${inboxOpen ? '' : 'bento--noinbox'}`}>
           {inboxOpen && <Inbox />}
-          <Week now={now} />
+          <Week now={now} timers={list} />
         </main>
       ) : (
         <main className={`bento ${inboxOpen ? '' : 'bento--noinbox'}`}>

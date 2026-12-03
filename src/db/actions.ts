@@ -43,9 +43,10 @@ export async function deleteTask(id: string) {
   return entry;
 }
 
+/** Returns the undo entry (null if nothing changed). */
 export async function toggleTaskDone(task: Task) {
   // Re-read inside the transaction so a stale UI copy never decides the new status.
-  await undoable(task.status === 'done' ? 'タスクを未完了に戻す' : 'タスクを完了', async () => {
+  const [, entry] = await undoableEntry(task.status === 'done' ? 'タスクを未完了に戻す' : 'タスクを完了', async () => {
     const cur = await db.tasks.get(task.id);
     if (!cur) return;
     let status: Task['status'] = 'done';
@@ -55,6 +56,7 @@ export async function toggleTaskDone(task: Task) {
     }
     await db.tasks.update(cur.id, { status, updatedAt: Date.now() });
   });
+  return entry;
 }
 
 /** Shutdown: move an unfinished task back to the inbox / drop it (its future blocks are removed). */
@@ -240,11 +242,14 @@ export async function createFromParsed(p: Parsed, viewDay: number): Promise<Quic
     return { kind: 'block', block };
   }
   if (!p.title) return null;
+  // A date without a time (「明日」「12/10」) is the task's deadline, at the end of that day.
+  const hasDate = !!p.date || p.dayOffset != null;
   const task = await createTask({
     title: p.title,
     tags: p.tags,
     importance: p.importance ?? 2,
     estimateMin: p.durationMin ?? 30,
+    deadline: hasDate ? atMinute(resolveDay(p, viewDay), 23 * 60 + 59) : undefined,
   });
   return { kind: 'task', task };
 }

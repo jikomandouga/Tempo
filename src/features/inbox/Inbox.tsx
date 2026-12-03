@@ -136,7 +136,14 @@ export function QuickAdd({ id }: { id?: string }) {
   const parsed = useMemo(() => (value.trim() ? parseQuickInput(value) : null), [value]);
 
   const submit = async () => {
-    if (!parsed || (!parsed.title && parsed.startMin == null)) return;
+    if (!parsed) return;
+    // Just a length (「25分」): the preview says タイマー, so start one, like the palette does.
+    if (!parsed.title && parsed.startMin == null) {
+      if (!parsed.durationMin) return;
+      setValue('');
+      await startCountdown('', parsed.durationMin);
+      return;
+    }
     // Clear first so text typed during the async write is not merged into this entry.
     setValue('');
     const r = await createFromParsed(parsed, day);

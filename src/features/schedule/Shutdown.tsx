@@ -94,6 +94,11 @@ export function Shutdown() {
     });
   };
 
+  const complete = async (t: Task) => {
+    const entry = await toggleTaskDone(t);
+    setLast({ entry, message: `「${t.title}」を完了にしました` });
+  };
+
   const undoLast = async () => {
     if (!last?.entry) return;
     const ok = await revert(last.entry);
@@ -152,7 +157,7 @@ export function Shutdown() {
                   <li key={t.id} className="shutdown__task">
                     <span className="shutdown__name">{t.title}</span>
                     <span className="shutdown__acts">
-                      <button className="btn btn--small" onClick={() => toggleTaskDone(t)}>
+                      <button className="btn btn--small" onClick={() => void complete(t)}>
                         <Icon name="check" size={12} /> 完了
                       </button>
                       <button className="btn btn--small btn--primary" onClick={() => settle(t, 'tomorrow')}>

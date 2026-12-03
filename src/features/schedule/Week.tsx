@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
-import type { Block } from '../../db/types';
+import type { Block, Timer } from '../../db/types';
 import { createBlock, nudgeBlock, scheduleTask, setBlockTimes, toggleBlockKind } from '../../db/actions';
 import { useSettings } from '../../db/settings';
 import { Icon } from '../../design/Icon';
@@ -45,7 +45,7 @@ type Drag = {
   touch?: boolean;
 };
 
-export function Week({ now }: { now: number }) {
+export function Week({ now, timers }: { now: number; timers: Timer[] }) {
   const { day, setDay, selectedBlockId, selectBlock, editingBlockId, editBlock, setView } = useUI();
   const settings = useSettings();
   const ppm = settings.density === 'compact' ? 0.7 : 0.9;
@@ -66,6 +66,9 @@ export function Week({ now }: { now: number }) {
           .toArray(),
       [w0, w1],
     ) ?? [];
+  // Same status cues as Today: running timer pulse, done tasks struck through.
+  const runningBlockIds = useMemo(() => new Set(timers.filter((t) => t.state === 'running' && t.blockId).map((t) => t.blockId!)), [timers]);
+  const doneTaskIds = useLiveQuery(async () => new Set(await db.tasks.where('status').equals('done').primaryKeys()), []) ?? new Set<string>();
   const sorted = useMemo(() => [...blocks].sort((a, b) => a.start - b.start || a.end - b.end), [blocks]);
 
   const [drag, setDragState] = useState<Drag | null>(null);
@@ -403,6 +406,7 @@ export function Week({ now }: { now: number }) {
                     `block--${b.kind}`,
                     selected && 'block--selected',
                     now >= b.start && now < b.end && 'block--live',
+                    b.taskId && doneTaskIds.has(b.taskId) && 'block--done',
                     isDragged && 'block--dragging',
                     height < 30 && 'block--short',
                     preview.leaving.has(b.id) && 'block--leaving',
@@ -415,6 +419,7 @@ export function Week({ now }: { now: number }) {
                     height: Math.max(8, height - 2),
                     left: `calc(${((col + (isDragged ? 0 : pl.col / pl.cols)) / 7) * 100}% + 2px)`,
                     width: `calc(${100 / 7 / (isDragged ? 1 : pl.cols)}% - 4px)`,
+                    ...(now >= b.start && now < b.end ? { '--p': `${(((now - b.start) / (b.end - b.start)) * 100).toFixed(1)}%` } : {}),
                   }}
                   onPointerDown={(ev) => onBlockPointerDown(ev, sg)}
                   onDoubleClick={() => editBlock(b.id)}
@@ -423,6 +428,7 @@ export function Week({ now }: { now: number }) {
                   <div className="block__row">
                     {b.kind === 'hard' && <Icon name="lock" size={11} title="固定" />}
                     {rec && <Icon name="repeat" size={11} title={ruleLabel(rec.rule, rec.dtstart)} />}
+                    {runningBlockIds.has(b.id) && <span className="pulse" aria-label="タイマー実行中" />}
                     {editing ? (
                       <TitleEditor
                         block={b}

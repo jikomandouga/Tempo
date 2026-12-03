@@ -14,8 +14,10 @@ export function ParsedChips({ p }: { p: Parsed }) {
         : { k: '種類', v: p.durationMin ? 'タイマー' : '—' },
   );
   if (p.title) chips.push({ k: 'タイトル', v: p.title });
-  if (p.date) chips.push({ k: '日付', v: `${p.date.year ? `${p.date.year}/` : ''}${p.date.month}/${p.date.day}` });
-  else if (p.dayOffset != null) chips.push({ k: '日付', v: ['今日', '明日', '明後日'][p.dayOffset] ?? `+${p.dayOffset}日` });
+  // Without a time, the date becomes a task's deadline.
+  const dateK = p.startMin == null && p.title ? '締切' : '日付';
+  if (p.date) chips.push({ k: dateK, v: `${p.date.year ? `${p.date.year}/` : ''}${p.date.month}/${p.date.day}` });
+  else if (p.dayOffset != null) chips.push({ k: dateK, v: ['今日', '明日', '明後日'][p.dayOffset] ?? `+${p.dayOffset}日` });
   if (p.startMin != null) chips.push({ k: '時刻', v: p.endMin != null ? `${hm(p.startMin)}〜${hm(p.endMin)}` : hm(p.startMin) });
   if (p.durationMin != null) chips.push({ k: '長さ', v: fmtMinutes(p.durationMin) });
   for (const t of p.tags) chips.push({ k: 'タグ', v: `#${t}` });
