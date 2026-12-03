@@ -1705,7 +1705,7 @@ kbd {
 .week__grid {
   position: relative;
   margin-right: 8px;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y; /* phones scroll the week sideways too */
   cursor: cell;
 }
 .week__grid:focus-visible {

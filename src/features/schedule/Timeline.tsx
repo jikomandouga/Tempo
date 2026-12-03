@@ -175,7 +175,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
   const onGridPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0 || e.target !== e.currentTarget) return;
     const m = floorStep(yToMin(e.clientY));
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.pointerType !== 'touch') e.currentTarget.setPointerCapture(e.pointerId); // touch: let the browser pan
     selectBlock(undefined);
     setDrag({ mode: 'create', originMin: m, grabOffset: 0, startMin: m, endMin: Math.min(dayMin, m + 30), startY: e.clientY, moved: false, touch: e.pointerType === 'touch' });
   };
@@ -545,7 +545,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                 </div>
               </div>
             ))}
-            {drag?.mode === 'create' && (
+            {drag?.mode === 'create' && !drag.touch && (
               <div className="block block--ghost" style={{ top: drag.startMin * ppm, height: (drag.endMin - drag.startMin) * ppm }} aria-hidden="true">
                 <span className="block__time tnum">
                   {fmtClock(day + drag.startMin * MIN)}〜{fmtClock(day + drag.endMin * MIN)}

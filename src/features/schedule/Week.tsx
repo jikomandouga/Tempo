@@ -132,7 +132,7 @@ export function Week({ now }: { now: number }) {
     if (e.button !== 0 || !(e.target as HTMLElement).dataset.col) return;
     const p = pos(e.clientX, e.clientY);
     const m = floorStep(p.min);
-    gridRef.current!.setPointerCapture(e.pointerId);
+    if (e.pointerType !== 'touch') gridRef.current!.setPointerCapture(e.pointerId); // touch: let the browser pan
     selectBlock(undefined);
     setDrag({ mode: 'create', col: p.col, originCol: p.col, originMin: m, grabOffset: 0, startMin: m, endMin: Math.min(1440, m + 30), startX: e.clientX, startY: e.clientY, moved: false, touch: e.pointerType === 'touch' });
   };
@@ -169,7 +169,6 @@ export function Week({ now }: { now: number }) {
     if (!d) return;
     const p = pos(e.clientX, e.clientY);
     const moved = d.moved || Math.abs(e.clientY - d.startY) > 4 || Math.abs(e.clientX - d.startX) > 8;
-    if (d.mode === 'create' && d.touch && d.moved) return; // a finger drag that did not turn into a scroll
     if (d.mode === 'create') {
       const a = d.originMin;
       setDrag({ ...d, moved, startMin: Math.min(a, floorStep(p.min)), endMin: p.min < a ? a + STEP : clamp(Math.ceil(p.min / STEP) * STEP, a + STEP, 1440) });
@@ -186,6 +185,7 @@ export function Week({ now }: { now: number }) {
     const d = dragRef.current;
     setDrag(null);
     if (!d) return;
+    if (d.mode === 'create' && d.touch && d.moved) return; // a finger drag that did not turn into a scroll
     if (d.mode === 'create') {
       const start = atMinute(days[d.col], d.startMin);
       const b = await createBlock({ title: '', start, end: Math.max(start + STEP * MIN, atMinute(days[d.col], d.endMin)) });
@@ -503,7 +503,7 @@ export function Week({ now }: { now: number }) {
               }),
             )}
 
-            {drag?.mode === 'create' && (
+            {drag?.mode === 'create' && !drag.touch && (
               <div
                 className="block block--ghost block--week"
                 style={{ top: drag.startMin * ppm, height: (drag.endMin - drag.startMin) * ppm, left: `calc(${(drag.col / 7) * 100}% + 2px)`, width: `calc(${100 / 7}% - 4px)` }}
