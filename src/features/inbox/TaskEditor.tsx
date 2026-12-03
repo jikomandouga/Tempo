@@ -27,8 +27,9 @@ const clampInt = (v: number, lo: number, hi: number, d: number) => (Number.isFin
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   const [title, setTitle] = useState(task.title);
-  const [estimate, setEstimate] = useState(task.estimateMin);
-  const [chunk, setChunk] = useState(task.minChunkMin);
+  // Strings so a field can be emptied while typing; parsed on save.
+  const [estimate, setEstimate] = useState(String(task.estimateMin));
+  const [chunk, setChunk] = useState(String(task.minChunkMin));
   const [deadline, setDeadline] = useState(toLocalInput(task.deadline));
   const [importance, setImportance] = useState<Importance>(task.importance);
   const [energy, setEnergy] = useState<Energy>(task.energy);
@@ -37,11 +38,11 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const id = `te-${task.id}`;
 
   const save = async () => {
-    const est = clampInt(estimate, 1, 24 * 60, task.estimateMin);
+    const est = clampInt(Number(estimate), 1, 24 * 60, task.estimateMin);
     await updateTask(task.id, {
       title: title.trim() || task.title,
       estimateMin: est,
-      minChunkMin: Math.min(est, clampInt(chunk, 5, 24 * 60, task.minChunkMin)),
+      minChunkMin: Math.min(est, clampInt(Number(chunk), 1, 24 * 60, task.minChunkMin)),
       deadline: fromLocalInput(deadline),
       importance,
       energy,
@@ -72,25 +73,25 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
       </label>
       <label>
         <span>見積もり(分)</span>
-        <input className="input tnum" type="number" min={1} max={1440} step={1} value={estimate} onChange={(e) => setEstimate(e.target.valueAsNumber)} required />
+        <input className="input tnum" type="number" min={1} max={1440} step={1} value={estimate} onChange={(e) => setEstimate(e.target.value)} required />
       </label>
       <label title="おまかせ配置で分割するとき、これより短く刻まない">
         <span>最小の区切り(分)</span>
-        <input className="input tnum" type="number" min={5} max={1440} step={1} value={chunk} onChange={(e) => setChunk(e.target.valueAsNumber)} required />
+        <input className="input tnum" type="number" min={1} max={1440} step={1} value={chunk} onChange={(e) => setChunk(e.target.value)} required />
       </label>
-      <label className="task-editor__wide">
-        <span>締切</span>
+      <div className="task-editor__wide task-editor__field">
+        <label htmlFor={`${id}-due`}>締切</label>
         <span className="task-editor__row">
-          <input className="input tnum" type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          <input id={`${id}-due`} className="input tnum" type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
           {deadline && (
-            <button type="button" className="btn btn--ghost btn--small" onClick={() => setDeadline('')}>
+            <button type="button" className="btn btn--ghost btn--small" onClick={() => setDeadline('')} aria-label="締切をなしにする">
               なし
             </button>
           )}
         </span>
-      </label>
+      </div>
       <div className="task-editor__wide task-editor__field">
-        <span id={`${id}-imp`}>重要度</span>
+        <span>重要度</span>
         <Seg label="重要度" value={String(importance) as '1' | '2' | '3'} options={[['1', '低'], ['2', '中'], ['3', '高']]} onChange={(v) => setImportance(Number(v) as Importance)} />
       </div>
       <div className="task-editor__wide task-editor__field">
