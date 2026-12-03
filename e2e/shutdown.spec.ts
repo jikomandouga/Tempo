@@ -49,3 +49,18 @@ test('shutdown: Inbox-completed tasks count; a later-today task sent to tomorrow
   await expect(dlg).toContainText('予定済み');
   await expect(dlg).toContainText('残りのタスクの行き先が決まりました');
 });
+
+test('shutdown: 明日へ → 元に戻す → Inboxへ leaves the list', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-03T18:02:00+09:00') });
+  await page.goto('/');
+  await page.locator('#quickadd').fill('資料作成 30分');
+  await page.locator('#quickadd').press('Enter');
+  await page.getByRole('button', { name: '資料作成 を今日の空き時間に配置' }).click();
+  await page.getByRole('button', { name: /1日の終わりに/ }).first().click();
+  const dlg = page.getByRole('dialog', { name: /1日の終わりに/ });
+  await dlg.getByRole('button', { name: '明日へ' }).click();
+  await dlg.getByRole('button', { name: '元に戻す' }).click();
+  await dlg.getByRole('button', { name: 'Inboxへ' }).click();
+  await expect(dlg.getByRole('button', { name: 'Inboxへ' })).toHaveCount(0);
+  await expect(dlg).not.toContainText('予定済み');
+});

@@ -59,21 +59,26 @@ export function Shutdown() {
     if (!open) return null;
     const [blocks, tasks, allSessions] = await Promise.all([db.blocks.where('start').between(d0, d1, true, false).toArray(), db.tasks.toArray(), db.sessions.toArray()]);
     const sessions = allSessions.filter((x) => x.start >= d0 && x.start < d1);
-    const todayTaskIds = new Set([...blocks.filter((b) => b.taskId).map((b) => b.taskId!), ...movedIds]);
+    const todayTaskIds = new Set(blocks.filter((b) => b.taskId).map((b) => b.taskId!));
+    // Tasks moved to tomorrow from here are shown as 予定済み only while that later block exists;
+    // they never come back as undecided unless today still has a block for them.
+    const allIds = new Set([...todayTaskIds, ...movedIds]);
     const byId = new Map(tasks.map((t) => [t.id, t]));
-    const planned = [...todayTaskIds].map((id) => byId.get(id)).filter((t): t is Task => !!t && t.status !== 'dropped');
+    const pick = (ids: Iterable<string>) => [...ids].map((id) => byId.get(id)).filter((t): t is Task => !!t && t.status !== 'dropped');
+    const planned = pick(todayTaskIds);
+    const tracked = pick(allIds);
     // Also count tasks finished today straight from the Inbox (as the day summary does).
-    const doneToday = tasks.filter((t) => t.status === 'done' && t.updatedAt >= d0 && t.updatedAt < d1 && !todayTaskIds.has(t.id));
+    const doneToday = tasks.filter((t) => t.status === 'done' && t.updatedAt >= d0 && t.updatedAt < d1 && !allIds.has(t.id));
     // Already given a later slot (e.g. "明日へ" just now): no longer needs a decision.
-    const later = await db.blocks.where('start').aboveOrEqual(d1).filter((b) => !!b.taskId && todayTaskIds.has(b.taskId)).toArray();
+    const later = await db.blocks.where('start').aboveOrEqual(d1).filter((b) => !!b.taskId && allIds.has(b.taskId)).toArray();
     const next = new Map<string, number>();
     for (const b of later) next.set(b.taskId!, Math.min(next.get(b.taskId!) ?? Infinity, b.start));
     const spent = new Map<string, number>();
     for (const s of sessions) if (s.taskId) spent.set(s.taskId, (spent.get(s.taskId) ?? 0) + Math.max(0, s.activeMs - (s.idleMs ?? 0)));
     return {
-      done: [...planned.filter((t) => t.status === 'done'), ...doneToday],
+      done: [...tracked.filter((t) => t.status === 'done'), ...doneToday],
       open: planned.filter((t) => t.status !== 'done' && !next.has(t.id)),
-      moved: planned.filter((t) => t.status !== 'done' && next.has(t.id)).map((t) => ({ t, at: next.get(t.id)! })),
+      moved: tracked.filter((t) => t.status !== 'done' && next.has(t.id)).map((t) => ({ t, at: next.get(t.id)! })),
       focusMin: sessions.reduce((a, s) => a + Math.max(0, s.activeMs - (s.idleMs ?? 0)), 0) / MIN,
       spent,
       factors: computeFactors(tasks, allSessions),
