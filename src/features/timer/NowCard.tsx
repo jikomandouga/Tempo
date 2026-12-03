@@ -5,7 +5,7 @@ import * as C from './controls';
 import { primaryTimer } from './controls';
 import { progress } from './engine';
 import { Ring } from './Ring';
-import { stepTone, timeText } from './TimerPanel';
+import { doneWord, stepTone, timeText } from './TimerPanel';
 
 /**
  * Phone-width only (hidden by CSS on wider screens): the running timer as one compact row
@@ -24,7 +24,7 @@ export function NowCard({ timers, now }: { timers: Timer[]; now: number }) {
         <span className="nowcard__time tnum">{timeText(t, now).replace(/\.\d$/, '')}</span>
         <span className="nowcard__label">
           {t.label}
-          {t.state === 'done' && <span className="muted"> ・終了</span>}
+          {t.state === 'done' && <span className="muted"> ・{doneWord(t)}</span>}
           {others > 0 && <span className="muted"> ・ほか{others}個</span>}
         </span>
       </button>

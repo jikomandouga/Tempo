@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advance, countdown, elapsedMs, extend, interval, isDue, isLoggable, lap, pause, pomodoro, progress,
-  displayRemainingMs, remainingMs, restart, resume, setTime, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
+  displayRemainingMs, minutesText, remainingMs, restart, resume, setTime, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
 } from './engine';
 
 const T0 = 1_700_000_000_000;
@@ -223,5 +223,14 @@ describe('setTime', () => {
     expect(setTime(r, 60_000, T0).label).toBe('資料');
     const sw = timerFromSpec({ type: 'stopwatch', label: '' }, T0, cfg);
     expect(setTime(sw, 60_000, T0)).toBe(sw);
+  });
+});
+
+describe('minutesText', () => {
+  it('never shows a long decimal', () => {
+    expect(minutesText(25)).toBe('25分');
+    expect(minutesText(90)).toBe('1時間30分');
+    expect(minutesText(40 / 60)).toBe('40秒');
+    expect(minutesText(80 / 60)).toBe('1分20秒');
   });
 });

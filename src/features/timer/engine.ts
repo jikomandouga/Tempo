@@ -88,12 +88,21 @@ export function interval(label: string, workSec: number, restSec: number, rounds
 
 // ---------- saved timers (specs) ----------
 
+/** 「25分」「1時間」「1時間30分」「40秒」「2分30秒」 — never a long decimal. */
+export function minutesText(minutes: number): string {
+  const sec = Math.round(minutes * 60);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return [h ? `${h}時間` : '', m ? `${m}分` : '', s ? `${s}秒` : ''].join('') || '0分';
+}
+
 /** Display name of a spec when it has no label. */
 export function specTitle(spec: TimerSpec): string {
   if (spec.label) return spec.label;
   switch (spec.type) {
     case 'countdown':
-      return `${spec.minutes}分タイマー`;
+      return `${minutesText(spec.minutes)}タイマー`;
     case 'stopwatch':
       return 'ストップウォッチ';
     case 'pomodoro':
@@ -107,7 +116,7 @@ export function specTitle(spec: TimerSpec): string {
 export function specSummary(spec: TimerSpec): string {
   switch (spec.type) {
     case 'countdown':
-      return spec.minutes >= 60 && spec.minutes % 60 === 0 ? `${spec.minutes / 60}時間` : `${spec.minutes}分`;
+      return minutesText(spec.minutes);
     case 'stopwatch':
       return 'ストップウォッチ';
     case 'pomodoro':

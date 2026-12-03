@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import type { Timer } from '../../db/types';
 import { Icon } from '../../design/Icon';
-import { fmtDuration, fmtElapsed, fmtMinutes, MIN, parseTimeInput } from '../../lib/time';
+import { fmtDuration, fmtElapsed, MIN, parseTimeInput } from '../../lib/time';
 import { useUI } from '../../store/ui';
 import { Ring } from './Ring';
-import { currentStep, displayRemainingMs, elapsedMs, progress } from './engine';
+import { currentStep, displayRemainingMs, elapsedMs, minutesText, progress } from './engine';
 import * as C from './controls';
 import { Presets } from './Presets';
 
@@ -21,7 +21,7 @@ export function doneWord(t: Timer): string {
 export function doneCaption(t: Timer): string {
   if (!t.reset) return '終了';
   const what =
-    t.type === 'countdown' ? `${fmtMinutes((t.steps[0]?.durationMs ?? 0) / MIN)}タイマー` : t.type === 'pomodoro' ? 'ポモドーロ' : t.type === 'interval' ? 'インターバル' : '';
+    t.type === 'countdown' ? `${minutesText((t.steps[0]?.durationMs ?? 0) / MIN)}タイマー` : t.type === 'pomodoro' ? 'ポモドーロ' : t.type === 'interval' ? 'インターバル' : '';
   return what && what !== t.label ? `リセット・${what}` : 'リセット';
 }
 
@@ -39,6 +39,7 @@ export function timeEditable(t: Timer): boolean {
 export function TimeEdit({ t, now, className }: { t: Timer; now: number; className: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const done = useRef(false);
+  const initial = useRef('');
   const text = timeText(t, now);
   if (!timeEditable(t)) return <div className={className}>{text}</div>;
   if (draft === null) {
@@ -48,7 +49,8 @@ export function TimeEdit({ t, now, className }: { t: Timer; now: number; classNa
         className={`${className} timeedit`}
         onClick={() => {
           done.current = false;
-          setDraft(fmtDuration(displayRemainingMs(t, Date.now())));
+          initial.current = fmtDuration(displayRemainingMs(t, Date.now()));
+          setDraft(initial.current);
         }}
         aria-label={`${t.label} の時間 ${text}。クリックで変更`}
         title="クリックで時間を変更"
@@ -60,7 +62,8 @@ export function TimeEdit({ t, now, className }: { t: Timer; now: number; classNa
   const commit = () => {
     if (done.current) return;
     done.current = true;
-    const ms = parseTimeInput(draft);
+    // Untouched (click, then away) leaves a running timer alone instead of snapping it back.
+    const ms = draft.trim() === initial.current ? null : parseTimeInput(draft);
     if (ms != null && ms > 0) void C.setTimerTime(t.id, ms);
     setDraft(null);
   };
@@ -75,7 +78,7 @@ export function TimeEdit({ t, now, className }: { t: Timer; now: number; classNa
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit(); // IME: Enter confirms the conversion first
         if (e.key === 'Escape') {
           done.current = true;
           setDraft(null);
