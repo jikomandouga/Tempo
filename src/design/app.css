@@ -2480,3 +2480,25 @@ kbd {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   vertical-align: 1px;
 }
+
+/* Focus list: the centered timer stays listed, outlined and tagged. */
+.orbit.is-center,
+.orbit.is-center:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  transform: none;
+}
+.orbit.is-center .orbit__main {
+  cursor: default;
+}
+.orbit__badge {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  line-height: 16px;
+  white-space: nowrap;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
