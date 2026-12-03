@@ -81,6 +81,10 @@ export function useTimerRuntime(timers: Timer[] | undefined) {
     worker?.postMessage({ type: 'set', timers: running.map((t) => ({ id: t.id, endAt: t.endAt })) });
     const now = Date.now();
     for (const t of running) if (isDue(t, now)) void processDue(t.id);
+    // Main-thread backup next to the worker: precise while the tab is visible, and the path a
+    // faked clock (E2E) can drive. Double delivery is prevented by the lock + transaction.
+    const handles = running.filter((t) => !isDue(t, now)).map((t) => setTimeout(() => void processDue(t.id), t.endAt! - now + 20));
+    return () => handles.forEach(clearTimeout);
   }, [timers, worker]);
 
   // Fallback when workers are unavailable.

@@ -278,6 +278,73 @@ export function SettingsDialog() {
             </button>
           )}
         </div>
+        <fieldset className="plain-fieldset">
+          <legend className="small muted">リマインダー(Focus中は「5分前」系を控えます)</legend>
+          <label className="check-field">
+            <input type="checkbox" checked={s.reminders.timer5} onChange={(e) => updateSettings({ reminders: { ...s.reminders, timer5: e.target.checked } })} />
+            タイマーの残り5分を知らせる(15分以上の作業)
+          </label>
+          <label className="check-field">
+            <input type="checkbox" checked={s.reminders.blockSoon} onChange={(e) => updateSettings({ reminders: { ...s.reminders, blockSoon: e.target.checked } })} />
+            予定の5分前に知らせる
+          </label>
+          <label className="check-field">
+            <input type="checkbox" checked={s.reminders.hardStart} onChange={(e) => updateSettings({ reminders: { ...s.reminders, hardStart: e.target.checked } })} />
+            固定の予定が始まったらOS通知で知らせる
+          </label>
+        </fieldset>
+        <div className="field">
+          <label className="check-field">
+            <input
+              type="checkbox"
+              checked={!!s.quietHours}
+              onChange={(e) => updateSettings({ quietHours: e.target.checked ? { fromMin: 22 * 60, toMin: 7 * 60 } : undefined })}
+            />
+            おやすみ時間(リマインダーを鳴らさない)
+          </label>
+          {s.quietHours && (
+            <span className="time-range">
+              <input
+                className="input tnum"
+                type="time"
+                step={900}
+                aria-label="おやすみ時間の開始"
+                value={toHHMM(s.quietHours.fromMin)}
+                onChange={(e) => {
+                  const v = fromHHMM(e.target.value);
+                  if (v != null && s.quietHours) void updateSettings({ quietHours: { ...s.quietHours, fromMin: v } });
+                }}
+              />
+              〜
+              <input
+                className="input tnum"
+                type="time"
+                step={900}
+                aria-label="おやすみ時間の終了"
+                value={toHHMM(s.quietHours.toMin)}
+                onChange={(e) => {
+                  const v = fromHHMM(e.target.value);
+                  if (v != null && s.quietHours) void updateSettings({ quietHours: { ...s.quietHours, toMin: v } });
+                }}
+              />
+            </span>
+          )}
+        </div>
+        <label className="num-field">
+          <span>操作がない時間をたずねる(分・0でオフ)</span>
+          <input
+            className="input tnum"
+            type="number"
+            min={0}
+            max={120}
+            step={5}
+            value={s.idleMin}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v) && v >= 0 && v <= 120) void updateSettings({ idleMin: v });
+            }}
+          />
+        </label>
         <p className="note small">
           ⚠ Webアプリのため、<strong>タブやブラウザを閉じるとアラームは鳴りません</strong>。アプリとしてインストールするか、タブをピン留めしてお使いください。
         </p>

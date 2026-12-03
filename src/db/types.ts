@@ -105,6 +105,8 @@ export interface Timer {
   elapsedMs: number;
   laps: number[];
   firedAt?: EpochMs;
+  /** Idle spans the user chose to exclude; applied to steps as they are logged. */
+  idleSpans?: [EpochMs, EpochMs][];
   /** The recipe this timer was made from (lets a running timer be saved). */
   spec?: TimerSpec;
 }
@@ -146,4 +148,10 @@ export interface Settings {
   autoCorrect: boolean;
   /** When the last JSON backup was downloaded (for the reminder). */
   lastBackupAt?: EpochMs;
+  /** Calm reminders (DESIGN.md 3.5). */
+  reminders: { timer5: boolean; blockSoon: boolean; hardStart: boolean };
+  /** Reminders stay silent in this range (may wrap past midnight). Off when undefined. */
+  quietHours?: { fromMin: number; toMin: number };
+  /** Ask to exclude idle time after this many minutes without input (0 = off). */
+  idleMin: number;
 }

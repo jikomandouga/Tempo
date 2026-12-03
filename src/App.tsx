@@ -20,7 +20,10 @@ import { Insights } from './features/insights/InsightsView';
 import { maybeRemindBackup } from './features/data/dataActions';
 import { redoWithToast, undoWithToast } from './store/undoToast';
 import { extendTimer, primaryTimer, togglePause } from './features/timer/controls';
-import { remainingMs } from './features/timer/engine';
+import { progress, remainingMs } from './features/timer/engine';
+import { useReminders } from './features/notify/useReminders';
+import { useFaviconProgress } from './features/notify/useFavicon';
+import { useIdleCheck } from './features/notify/useIdle';
 import { useNow, useTimerRuntime, useTimers } from './features/timer/runtime';
 import { timeText, TimerPanel } from './features/timer/TimerPanel';
 import { useUI } from './store/ui';
@@ -102,6 +105,9 @@ export default function App() {
   const now = useNow(anyRunning);
   const primary = primaryTimer(list, focusTimerId);
   useGlobalShortcuts(primary?.id);
+  useReminders();
+  useFaviconProgress(primary, now);
+  useIdleCheck(anyRunning);
 
   useEffect(() => unlockAudioOnGesture(), []);
   useEffect(() => {
@@ -139,6 +145,11 @@ export default function App() {
 
   return (
     <div className={`app view-${view}`}>
+      {primary && primary.state !== 'done' && primary.type !== 'stopwatch' && view !== 'focus' && (
+        <div className={`edgebar ${primary.state === 'paused' ? 'is-paused' : ''}`} aria-hidden="true">
+          <span style={{ transform: `scaleX(${1 - progress(primary, now)})` }} />
+        </div>
+      )}
       <header className="topbar">
         <div className="brand">
           <img src="/icon.svg" alt="" width={24} height={24} />

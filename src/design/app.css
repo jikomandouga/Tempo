@@ -2396,3 +2396,36 @@ kbd {
     width: 2px;
   }
 }
+
+/* ---------- peripheral cue: remaining time along the top edge ---------- */
+.edgebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 40;
+  pointer-events: none;
+}
+.edgebar span {
+  display: block;
+  height: 100%;
+  background: var(--grad);
+  transform-origin: left center;
+  transition: transform 1s linear;
+}
+.edgebar.is-paused span {
+  background: var(--border-strong);
+}
+.plain-fieldset {
+  border: 0;
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.plain-fieldset legend {
+  padding: 0;
+  margin-bottom: 4px;
+}

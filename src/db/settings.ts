@@ -17,6 +17,8 @@ export const DEFAULT_SETTINGS: Settings = {
     { fromMin: 15 * 60, toMin: 24 * 60, level: 'mid' },
   ],
   autoCorrect: true,
+  reminders: { timer5: true, blockSoon: true, hardStart: true },
+  idleMin: 15,
 };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -37,6 +39,9 @@ export function normalizeSettings(row: Partial<Settings> | undefined): Settings 
     ...row,
     id: 'app',
     pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...row.pomodoro },
+    reminders: { ...DEFAULT_SETTINGS.reminders, ...row.reminders },
+    idleMin: isNum(row.idleMin) && row.idleMin >= 0 ? row.idleMin : DEFAULT_SETTINGS.idleMin,
+    quietHours: row.quietHours && isNum(row.quietHours.fromMin) && isNum(row.quietHours.toMin) ? row.quietHours : undefined,
     workHours: okWork ? wh! : DEFAULT_SETTINGS.workHours,
     energyProfile: okEnergy ? ep! : DEFAULT_SETTINGS.energyProfile,
   };

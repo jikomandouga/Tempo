@@ -64,12 +64,12 @@ export function Shutdown() {
     const next = new Map<string, number>();
     for (const b of later) next.set(b.taskId!, Math.min(next.get(b.taskId!) ?? Infinity, b.start));
     const spent = new Map<string, number>();
-    for (const s of sessions) if (s.taskId) spent.set(s.taskId, (spent.get(s.taskId) ?? 0) + s.activeMs);
+    for (const s of sessions) if (s.taskId) spent.set(s.taskId, (spent.get(s.taskId) ?? 0) + Math.max(0, s.activeMs - (s.idleMs ?? 0)));
     return {
       done: planned.filter((t) => t.status === 'done'),
       open: planned.filter((t) => t.status !== 'done' && !next.has(t.id)),
       moved: planned.filter((t) => t.status !== 'done' && next.has(t.id)).map((t) => ({ t, at: next.get(t.id)! })),
-      focusMin: sessions.reduce((a, s) => a + s.activeMs, 0) / MIN,
+      focusMin: sessions.reduce((a, s) => a + Math.max(0, s.activeMs - (s.idleMs ?? 0)), 0) / MIN,
       spent,
       factors: computeFactors(tasks, allSessions),
     };

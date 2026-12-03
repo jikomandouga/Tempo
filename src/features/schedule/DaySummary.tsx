@@ -16,7 +16,7 @@ export function DaySummary({ now }: { now: number }) {
     const plannedTasks = (await db.tasks.bulkGet([...plannedTaskIds])).filter((t) => !!t && t.status !== 'dropped');
     const plannedDone = plannedTasks.filter((t) => t?.status === 'done').length;
     return {
-      focusMin: sessions.reduce((a, s) => a + s.activeMs, 0) / 60_000,
+      focusMin: sessions.reduce((a, s) => a + Math.max(0, s.activeMs - (s.idleMs ?? 0)), 0) / 60_000,
       sessions: sessions.length,
       planned: plannedTasks.length,
       plannedDone,

@@ -1,5 +1,6 @@
 /** Write operations. UI calls these; reads go through useLiveQuery. */
 import { db } from './db';
+import { idleWithin } from './idle';
 import { undoable, undoableEntry } from './history';
 import type { Block, Task, Timer, TimerPreset, TimerSpec } from './types';
 import { newId } from '../lib/id';
@@ -315,7 +316,8 @@ export async function logSteps(t: Timer, steps: CompletedStep[]) {
       start: c.start,
       end: c.end,
       activeMs: c.activeMs,
-      idleMs: 0,
+      // Idle time the user chose to exclude while this step ran (see db/idle.ts).
+      idleMs: Math.min(c.activeMs, idleWithin(t, c.start, c.end)),
       estimateMin: task?.estimateMin,
     })),
   );
