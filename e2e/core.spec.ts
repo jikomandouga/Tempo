@@ -8,7 +8,7 @@ test('plan, run a timer to the end, and see it recorded', async ({ page }) => {
   // 1. Quick-add a task to the Inbox.
   await page.locator('#quickadd').fill('資料作成 25分 #資料');
   await page.locator('#quickadd').press('Enter');
-  await expect(page.getByRole('complementary', { name: 'Inbox' }).getByText('資料作成')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Inbox' }).getByText('資料作成', { exact: true })).toBeVisible();
 
   // 2. Add a block from the command palette with natural language.
   await page.keyboard.press('Control+K');

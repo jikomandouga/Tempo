@@ -107,7 +107,7 @@ export default function App() {
   useGlobalShortcuts(primary?.id);
   useReminders();
   useFaviconProgress(primary, now);
-  useIdleCheck(anyRunning);
+  useIdleCheck();
 
   useEffect(() => unlockAudioOnGesture(), []);
   useEffect(() => {

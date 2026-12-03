@@ -2412,7 +2412,6 @@ kbd {
   height: 100%;
   background: var(--grad);
   transform-origin: left center;
-  transition: transform 1s linear;
 }
 .edgebar.is-paused span {
   background: var(--border-strong);

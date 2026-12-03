@@ -12,7 +12,7 @@ import { toast } from '../../store/toast';
 
 const EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const;
 
-export function useIdleCheck(anyRunning: boolean) {
+export function useIdleCheck() {
   useEffect(() => {
     let last = Date.now();
     let asking = false;
@@ -69,6 +69,6 @@ export function useIdleCheck(anyRunning: boolean) {
       EVENTS.forEach((e) => window.removeEventListener(e, throttled));
       document.removeEventListener('visibilitychange', onVis);
     };
-    // Re-arm when timers start/stop so a fresh run doesn't inherit an old quiet period.
-  }, [anyRunning]);
+    // Mounted once: resetting when a timer finishes would hide the idle span that touched it.
+  }, []);
 }
