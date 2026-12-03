@@ -4,20 +4,24 @@ import type { Settings } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
 import { playAlarm, setVolume, unlockAudio } from '../../adapters/audio';
 import { Icon } from '../../design/Icon';
+import { Seg } from '../../design/Seg';
+import { isStandalone, promptInstall, useCanInstall } from '../../adapters/install';
 import { useUI } from '../../store/ui';
 import { fmtClock, fmtDay } from '../../lib/time';
 import { applyRestore, downloadBackup, exportCalendar, importCalendarFile, readBackupFile } from '../data/dataActions';
 
-function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div className="seg" role="radiogroup" aria-label={label}>
-      {options.map(([v, l]) => (
-        <button key={v} role="radio" aria-checked={value === v} className={`seg__opt ${value === v ? 'is-on' : ''}`} onClick={() => onChange(v)}>
-          {l}
-        </button>
-      ))}
-    </div>
-  );
+
+function InstallRow() {
+  const canInstall = useCanInstall();
+  if (isStandalone()) return <p className="small muted">✓ アプリとしてインストール済みです。</p>;
+  if (canInstall) {
+    return (
+      <button type="button" className="btn" onClick={() => void promptInstall()}>
+        <Icon name="download" size={14} /> アプリとしてインストール
+      </button>
+    );
+  }
+  return <p className="small muted">インストールはブラウザのメニュー(「アプリ」→「このサイトをアプリとしてインストール」など)から行えます。</p>;
 }
 
 type Pending = Extract<Awaited<ReturnType<typeof readBackupFile>>, { backup: unknown }>;
@@ -348,6 +352,7 @@ export function SettingsDialog() {
         <p className="note small">
           ⚠ Webアプリのため、<strong>タブやブラウザを閉じるとアラームは鳴りません</strong>。アプリとしてインストールするか、タブをピン留めしてお使いください。
         </p>
+        <InstallRow />
       </section>
 
       <section>

@@ -44,7 +44,7 @@ function announce(t: Timer, completed: CompletedStep[], lateMs: number) {
   const last = completed[completed.length - 1];
   const finished = t.state === 'done';
   if (lateMs > LATE_MS) {
-    toast({ message: `「${t.label}」は${fmtMinutes(lateMs / 60_000)}前に${finished ? '終了' : '区切りを迎え'}ました`, tone: 'warn' });
+    toast({ message: `「${t.label}」は${fmtMinutes(lateMs / 60_000)}前に${finished ? '終了し' : '区切りを迎え'}ました`, tone: 'warn' });
     playAlarm('soft');
     return;
   }

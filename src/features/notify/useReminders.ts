@@ -1,4 +1,5 @@
 /** Delivers calm reminders (see reminders.ts) — once per moment, across tabs. */
+import { extendTimer } from '../timer/controls';
 import { useEffect } from 'react';
 import { db } from '../../db/db';
 import { getSettings } from '../../db/settings';
@@ -41,7 +42,8 @@ function deliver(r: Reminder) {
     toast({ message: `${r.title} — ${r.body}`, tone: 'warn', key: r.key });
   } else {
     playAlarm('soft');
-    toast({ message: `${r.title}(${r.body})`, key: r.key });
+    const id = r.timerId;
+    toast({ message: `${r.title}(${r.body})`, key: r.key, action: id ? { label: '+5分', run: () => void extendTimer(id, 5) } : undefined });
   }
 }
 

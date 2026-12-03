@@ -6,7 +6,8 @@ import { createFromParsed, deleteTask, toggleTaskDone } from '../../db/actions';
 import { undoToast } from '../../store/undoToast';
 import { Icon } from '../../design/Icon';
 import { parseQuickInput } from '../../lib/nlparse';
-import { fmtClock, fmtDay, fmtMinutes } from '../../lib/time';
+import { fmtClock, fmtDay, fmtMinutes, HOUR } from '../../lib/time';
+import { TaskEditor } from './TaskEditor';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import { startCountdown } from '../timer/controls';
@@ -17,12 +18,29 @@ import { computeFactors, factorFor } from '../schedule/estimate';
 import { plannedMinutes } from '../schedule/planner';
 
 const IMPORTANCE = { 1: '低', 2: '中', 3: '高' } as const;
+const ENERGY = { high: '高', mid: '中', low: '低' } as const;
+
+/** 「12/5 18:00」, with the year only when it differs. */
+function fmtDeadline(t: number): string {
+  const d = new Date(t);
+  const y = d.getFullYear() !== new Date().getFullYear() ? `${d.getFullYear()}/` : '';
+  return `${y}${d.getMonth() + 1}/${d.getDate()} ${fmtClock(t)}`;
+}
 
 function TaskItem({ task, factor }: { task: Task; factor: number }) {
+  const [editing, setEditing] = useState(false);
   const done = task.status === 'done';
   // Exactly what auto-placement reserves; shown only when the correction changes it.
   const corrected = plannedMinutes(task.estimateMin, factor);
   const showCorrected = !done && factor !== 1 && corrected !== plannedMinutes(task.estimateMin, 1);
+  if (editing) {
+    return (
+      <li className="task task--editing">
+        <TaskEditor task={task} onClose={() => setEditing(false)} />
+      </li>
+    );
+  }
+  const dueSoon = task.deadline != null && !done && task.deadline - Date.now() < 24 * HOUR;
   return (
     <li
       className={`task ${done ? 'task--done' : ''}`}
@@ -37,7 +55,9 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
         {done && <Icon name="check" size={12} />}
       </button>
       <div className="task__body">
-        <span className="task__title">{task.title}</span>
+        <button type="button" className="task__title task__title--btn" onClick={() => setEditing(true)} title="クリックで編集(見積もり・締切など)">
+          {task.title}
+        </button>
         <span className="task__meta">
           <span className="tag tnum">
             {fmtMinutes(task.estimateMin)}
@@ -47,13 +67,24 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
               </span>
             )}
           </span>
+          {task.deadline != null && (
+            <span className={`tag tnum ${dueSoon ? 'tag--due' : ''}`} title="締切">
+              締切 {fmtDeadline(task.deadline)}
+            </span>
+          )}
           {task.importance !== 2 && <span className={`tag tag--imp${task.importance}`}>重要度 {IMPORTANCE[task.importance]}</span>}
+          {task.energy !== 'mid' && <span className="tag">集中 {ENERGY[task.energy]}</span>}
           {task.status === 'planned' && <span className="tag tag--planned">配置済み</span>}
           {task.tags.map((t) => (
             <span key={t} className="tag">
               #{t}
             </span>
           ))}
+          {task.notes && (
+            <span className="tag" title={task.notes}>
+              メモ
+            </span>
+          )}
         </span>
       </div>
       {!done && (
@@ -61,6 +92,9 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
           <Icon name="play" size={14} />
         </button>
       )}
+      <button className="btn btn--icon btn--ghost task__del" onClick={() => setEditing(true)} aria-label={`${task.title} を編集`} title="編集">
+        <Icon name="pencil" size={14} />
+      </button>
       <button
         className="btn btn--icon btn--ghost task__del"
         onClick={async () => {

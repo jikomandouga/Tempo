@@ -24,6 +24,8 @@ export interface Reminder {
   tier: 'gentle' | 'strong';
   title: string;
   body: string;
+  /** For the 5-minutes-left reminder: the timer it is about (offers +5分). */
+  timerId?: string;
   /** The instant the reminder is about (used to drop stale ones). */
   at: number;
 }
@@ -66,7 +68,7 @@ export function dueReminders(inp: ReminderInput, since: number, now: number): Re
       if (t.type !== 'countdown' && t.type !== 'pomodoro') continue;
       const at = t.endAt - LEAD_MS;
       // Keyed by endAt: extending the timer re-arms the warning. Never at/after the end itself.
-      if (hit(at) && t.endAt > now) out.push({ key: `t5:${t.id}:${t.stepIndex}:${t.endAt}`, tier: 'gentle', title: `「${t.label}」残り5分`, body: 'そろそろ区切りの準備を', at });
+      if (hit(at) && t.endAt > now) out.push({ key: `t5:${t.id}:${t.stepIndex}:${t.endAt}`, tier: 'gentle', title: `「${t.label}」残り5分`, body: 'そろそろ区切りの準備を', at, timerId: t.id });
     }
   }
 

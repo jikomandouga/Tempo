@@ -7,6 +7,7 @@ import { unlockAudio } from '../../adapters/audio';
 import { toast } from '../../store/toast';
 import { MIN } from '../../lib/time';
 import * as E from './engine';
+import { offerPushForTimer } from '../schedule/push';
 
 let askedNotify = false;
 
@@ -113,7 +114,7 @@ export const togglePause = (t: Timer) => {
 export const extendTimer = async (id: string, minutes: number) => {
   const t = await mutateTimer(id, (t, now) => E.extend(t, minutes * MIN, now));
   // Running over the planned block: offer to push the rest of the day down.
-  if (t?.blockId) void import('../schedule/push').then((m) => m.offerPushForTimer(id));
+  if (t?.blockId) void offerPushForTimer(id);
   return t;
 };
 export const stopTimer = (id: string) => mutateTimer(id, E.stop);
