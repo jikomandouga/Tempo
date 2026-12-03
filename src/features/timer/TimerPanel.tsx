@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Timer } from '../../db/types';
 import { Icon } from '../../design/Icon';
-import { fmtDuration, fmtElapsed, fmtMinutes, MIN } from '../../lib/time';
+import { fmtDuration, fmtElapsed, fmtMinutes, MIN, parseTimeInput } from '../../lib/time';
 import { useUI } from '../../store/ui';
 import { Ring } from './Ring';
 import { currentStep, displayRemainingMs, elapsedMs, progress } from './engine';
@@ -12,16 +12,78 @@ export function timeText(t: Timer, now: number) {
   return t.type === 'stopwatch' ? fmtElapsed(elapsedMs(t, now)) : fmtDuration(displayRemainingMs(t, now));
 }
 
-/** Caption under a stopped/finished timer, saying what it was (the time shows its length). */
+/** 「終了」 for a timer that ran out (shows 0:00); 「リセット」 for one the user stopped. */
+export function doneWord(t: Timer): string {
+  return t.reset ? 'リセット' : '終了';
+}
+
+/** Caption under a stopped/finished timer. A reset one also says what it is (the time shows its length). */
 export function doneCaption(t: Timer): string {
+  if (!t.reset) return '終了';
   const what =
     t.type === 'countdown' ? `${fmtMinutes((t.steps[0]?.durationMs ?? 0) / MIN)}タイマー` : t.type === 'pomodoro' ? 'ポモドーロ' : t.type === 'interval' ? 'インターバル' : '';
-  return what && what !== t.label ? `終了・${what}` : '終了';
+  return what && what !== t.label ? `リセット・${what}` : 'リセット';
 }
 
 export function stepTone(t: Timer): 'accent' | 'break' | 'muted' {
   if (t.state === 'done') return 'muted';
   return currentStep(t)?.kind === 'break' ? 'break' : 'accent';
+}
+
+/** Whether the user can type a new time for this timer (see engine.setTime). */
+export function timeEditable(t: Timer): boolean {
+  return t.type !== 'stopwatch' && (t.state !== 'done' || t.type === 'countdown');
+}
+
+/** The time display; click it (or Enter) to type a new time such as 「10」 or 「12:30」. */
+export function TimeEdit({ t, now, className }: { t: Timer; now: number; className: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const done = useRef(false);
+  const text = timeText(t, now);
+  if (!timeEditable(t)) return <div className={className}>{text}</div>;
+  if (draft === null) {
+    return (
+      <button
+        type="button"
+        className={`${className} timeedit`}
+        onClick={() => {
+          done.current = false;
+          setDraft(fmtDuration(displayRemainingMs(t, Date.now())));
+        }}
+        aria-label={`${t.label} の時間 ${text}。クリックで変更`}
+        title="クリックで時間を変更"
+      >
+        {text}
+      </button>
+    );
+  }
+  const commit = () => {
+    if (done.current) return;
+    done.current = true;
+    const ms = parseTimeInput(draft);
+    if (ms != null && ms > 0) void C.setTimerTime(t.id, ms);
+    setDraft(null);
+  };
+  return (
+    <input
+      className={`${className} timeedit timeedit--input`}
+      value={draft}
+      autoFocus
+      inputMode="numeric"
+      aria-label="時間を入力(分、または 分:秒)。Enterで確定、Escで取り消し"
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') {
+          done.current = true;
+          setDraft(null);
+        }
+        e.stopPropagation(); // keep app shortcuts (F, W, N…) out of the field
+      }}
+    />
+  );
 }
 
 export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg' }) {
@@ -34,7 +96,7 @@ export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg'
           <Icon name={t.state === 'running' ? 'pause' : 'play'} size={isz} />
         </button>
       ) : (
-        <button className="btn btn--icon" onClick={() => C.restartTimer(t.id)} aria-label="もう一度">
+        <button className="btn btn--icon" onClick={() => C.restartTimer(t.id)} aria-label={t.reset ? '開始' : 'もう一度'}>
           <Icon name="play" size={isz} />
         </button>
       )}
@@ -54,7 +116,7 @@ export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg'
         </button>
       )}
       {t.state !== 'done' ? (
-        <button className="btn btn--icon" onClick={() => C.stopTimer(t.id)} aria-label="停止">
+        <button className="btn btn--icon" onClick={() => C.stopTimer(t.id)} aria-label="リセット" title="リセット(ここまでの時間は記録)">
           <Icon name="stop" size={isz} />
         </button>
       ) : (
@@ -75,10 +137,11 @@ function stepInfo(t: Timer) {
 
 function PrimaryCard({ t, now }: { t: Timer; now: number }) {
   const setView = useUI((s) => s.setView);
+  const setFocus = useUI((s) => s.setFocusTimer);
   return (
-    <section className="card primary glass" aria-label="実行中のタイマー">
+    <section className="card primary glass" aria-label="大きく表示中のタイマー">
       <div className="primary__head">
-        <span className="eyebrow">{t.state === 'running' ? '実行中' : t.state === 'paused' ? '一時停止' : '終了'}</span>
+        <span className="eyebrow">{t.state === 'running' ? '実行中' : t.state === 'paused' ? '一時停止' : doneWord(t)}</span>
         <span className="primary__tools">
           <button className="btn btn--ghost btn--icon" onClick={() => C.saveTimers([t])} aria-label="このタイマーを保存" title="このタイマーを保存">
             <Icon name="bookmark" />
@@ -86,10 +149,13 @@ function PrimaryCard({ t, now }: { t: Timer; now: number }) {
           <button className="btn btn--ghost btn--icon" onClick={() => setView('focus')} aria-label="Focusモードで開く (F)" title="Focusモード (F)">
             <Icon name="focus" />
           </button>
+          <button className="btn btn--ghost btn--icon" onClick={() => setFocus(undefined)} aria-label="小さく表示(並列タイマーに戻す)" title="小さく表示">
+            <Icon name="shrink" />
+          </button>
         </span>
       </div>
       <Ring value={t.type === 'stopwatch' ? 0 : progress(t, now)} tone={stepTone(t)} size={168}>
-        <div className="primary__time tnum">{timeText(t, now)}</div>
+        <TimeEdit t={t} now={now} className="primary__time tnum" />
         <div className="primary__step">{stepInfo(t)}</div>
       </Ring>
       <div className="primary__label" title={t.label}>
@@ -115,24 +181,27 @@ function PrimaryCard({ t, now }: { t: Timer; now: number }) {
   );
 }
 
-function MiniTimer({ t, now, onSelect }: { t: Timer; now: number; onSelect: () => void }) {
+function MiniTimer({ t, now, onExpand }: { t: Timer; now: number; onExpand: () => void }) {
   const p = t.type === 'stopwatch' ? 0 : progress(t, now);
   return (
-    <li className={`mini mini--${t.state}`}>
-      <button className="mini__main" onClick={onSelect} aria-label={`${t.label} を主表示にする`}>
-        <span className="mini__label">
+    <li className={`mini mini--${t.state}`} aria-label={t.label}>
+      <div className="mini__main">
+        <span className="mini__label" title={t.label}>
           {t.label}
-          {t.state === 'done' && <span className="muted"> ・終了</span>}
+          {t.state === 'done' && <span className="muted"> ・{doneWord(t)}</span>}
         </span>
-        <span className="mini__time tnum">{timeText(t, now)}</span>
+        <TimeEdit t={t} now={now} className="mini__time tnum" />
         <span className="mini__bar" aria-hidden="true">
           <span className={`mini__fill mini__fill--${stepTone(t)}`} style={{ width: `${(1 - p) * 100}%` }} />
         </span>
-      </button>
+      </div>
       <div className="mini__row">
         <TimerControls t={t} />
         <button className="btn btn--ghost btn--icon" onClick={() => C.saveTimers([t])} aria-label={`${t.label} を保存`} title="保存">
           <Icon name="bookmark" size={14} />
+        </button>
+        <button className="btn btn--ghost btn--icon" onClick={onExpand} aria-label={`${t.label} を大きく表示`} title="大きく表示">
+          <Icon name="expand" size={14} />
         </button>
       </div>
     </li>
@@ -247,15 +316,15 @@ function NewTimer() {
 export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
   const focusId = useUI((s) => s.focusTimerId);
   const setFocus = useUI((s) => s.setFocusTimer);
-  const primary = C.primaryTimer(timers, focusId);
-  const others = timers.filter((t) => t.id !== primary?.id);
+  // New timers join the parallel list; one is shown large only when the user asks for it.
+  const big = timers.find((t) => t.id === focusId);
+  const others = timers.filter((t) => t.id !== big?.id);
   const active = timers.filter((t) => t.state !== 'done');
 
   return (
     <div className="timer-panel">
-      {primary ? (
-        <PrimaryCard t={primary} now={now} />
-      ) : (
+      {big && <PrimaryCard t={big} now={now} />}
+      {timers.length === 0 && (
         <section className="card empty">
           <Icon name="timer" size={28} />
           <p>タイマーは動いていません。</p>
@@ -263,7 +332,7 @@ export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
         </section>
       )}
       {others.length > 0 && (
-        <section className="card">
+        <section className="card" aria-label="並列タイマー">
           <h2 className="card__title">
             並列タイマー <span className="count">{others.length}</span>
             {active.length > 1 && (
@@ -278,7 +347,7 @@ export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
           </h2>
           <ul className="minis">
             {others.map((t) => (
-              <MiniTimer key={t.id} t={t} now={now} onSelect={() => setFocus(t.id)} />
+              <MiniTimer key={t.id} t={t} now={now} onExpand={() => setFocus(t.id)} />
             ))}
           </ul>
         </section>

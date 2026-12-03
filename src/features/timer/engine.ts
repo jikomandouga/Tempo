@@ -207,18 +207,18 @@ export function remainingMs(t: Timer, now: number): number {
 }
 
 /**
- * Remaining time to show. A stopped or finished timer shows the length it would run again
- * (its first step, which "restart" begins with) instead of 0:00, so it stays recognizable.
+ * Remaining time to show. A timer that ran to the end shows 0:00; one the user stopped (reset)
+ * shows the length it would run again (its first step, which "restart" begins with).
  */
 export function displayRemainingMs(t: Timer, now: number): number {
-  if (t.state === 'done' && t.type !== 'stopwatch') return t.steps[0]?.durationMs ?? 0;
+  if (t.state === 'done' && t.type !== 'stopwatch') return t.reset ? (t.steps[0]?.durationMs ?? 0) : 0;
   return remainingMs(t, now);
 }
 
-/** 0..1 progress of the current step. */
+/** 0..1 progress of the current step. A reset timer reads as fresh (empty ring). */
 export function progress(t: Timer, now: number): number {
   if (t.type === 'stopwatch') return 0;
-  if (t.state === 'done') return 1;
+  if (t.state === 'done') return t.reset ? 0 : 1;
   const e = elapsedMs(t, now);
   const r = remainingMs(t, now);
   return e + r > 0 ? e / (e + r) : 0;
@@ -261,6 +261,8 @@ export function extend(t: Timer, ms: number, now: number): Timer {
   if (t.type === 'stopwatch') return t;
   if (t.state === 'running') return { ...t, endAt: (t.endAt ?? now) + ms };
   if (t.state === 'paused') return { ...t, remainingMs: (t.remainingMs ?? 0) + ms };
+  // A reset countdown is waiting to be started: grow its length instead of starting it.
+  if (t.reset && t.type === 'countdown') return setTime(t, (t.steps[0]?.durationMs ?? 0) + ms, now);
   // Re-arm a finished timer as a fresh segment: the previous run was already logged,
   // so elapsed/start must reset or the next session would double-count it.
   return {
@@ -271,6 +273,7 @@ export function extend(t: Timer, ms: number, now: number): Timer {
     stepStartedAt: now,
     elapsedMs: 0,
     firedAt: undefined,
+    reset: undefined,
   };
 }
 
@@ -291,7 +294,7 @@ export function stop(t: Timer, now: number): { timer: Timer; partial?: Completed
   if (t.state === 'done') return { timer: t };
   const partial = partialOf(t, now);
   return {
-    timer: { ...t, state: 'done', endAt: undefined, remainingMs: undefined, resumedAt: undefined, elapsedMs: elapsedMs(t, now) },
+    timer: { ...t, state: 'done', endAt: undefined, remainingMs: undefined, resumedAt: undefined, elapsedMs: elapsedMs(t, now), reset: true },
     partial,
   };
 }
@@ -301,7 +304,11 @@ export function skip(t: Timer, now: number): { timer: Timer; partial?: Completed
   if (t.state === 'done' || t.type === 'stopwatch') return { timer: t };
   const partial = partialOf(t, now);
   const nextIdx = t.stepIndex + 1;
-  if (nextIdx >= t.steps.length) return stop(t, now);
+  if (nextIdx >= t.steps.length) {
+    // Skipping the last step ends the timer (not a reset).
+    const r = stop(t, now);
+    return { ...r, timer: { ...r.timer, reset: undefined } };
+  }
   const next = t.steps[nextIdx];
   return {
     timer: {
@@ -364,4 +371,24 @@ export function advance(t: Timer, now: number): { timer: Timer; completed: Compl
 /** Whether a completed/partial step should be recorded as a TimerSession. */
 export function isLoggable(c: CompletedStep): boolean {
   return c.step.kind === 'work' && c.activeMs >= MIN_SESSION_MS;
+}
+
+/** Longest time a user can type into a timer. */
+export const MAX_SET_MS = 24 * 60 * MIN;
+
+/**
+ * Set a timer's time by hand. Running/paused: the remaining time of the current step.
+ * A stopped or finished countdown: its length (it then waits, reset, to be started again);
+ * an automatic label such as 「25分タイマー」 follows the new length.
+ */
+export function setTime(t: Timer, ms: number, now: number): Timer {
+  const v = Math.round(Math.min(MAX_SET_MS, Math.max(1000, ms)) / 1000) * 1000;
+  if (t.type === 'stopwatch') return t;
+  if (t.state === 'running') return { ...t, endAt: now + v };
+  if (t.state === 'paused') return { ...t, remainingMs: v };
+  if (t.type !== 'countdown') return t;
+  const steps = t.steps.map((s, i) => (i === 0 ? { ...s, durationMs: v } : s));
+  const autoLabel = t.spec?.type === 'countdown' && !t.spec.label && t.label === specTitle(t.spec);
+  const spec: TimerSpec | undefined = t.spec?.type === 'countdown' ? { ...t.spec, minutes: v / MIN } : t.spec;
+  return { ...t, steps, spec, reset: true, label: autoLabel && spec ? specTitle(spec) : t.label };
 }

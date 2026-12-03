@@ -18,7 +18,7 @@ test('plan, run a timer to the end, and see it recorded', async ({ page }) => {
 
   // 3. Start the task's timer.
   await page.getByRole('button', { name: '資料作成 のタイマーを開始' }).click();
-  await expect(page.getByRole('region', { name: '実行中のタイマー' })).toContainText('資料作成');
+  await expect(page.getByRole('region', { name: '並列タイマー' })).toContainText('資料作成');
 
   // 4. Jump past the end: the end notice appears.
   await page.clock.fastForward('25:30');

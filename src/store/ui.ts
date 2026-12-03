@@ -34,6 +34,14 @@ const readInbox = () => {
   }
 };
 
+const readBigTimer = () => {
+  try {
+    return localStorage.getItem('tempo.bigTimer') ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const useUI = create<UIState>((set) => ({
   view: 'today',
   day: dayStart(Date.now()),
@@ -41,6 +49,7 @@ export const useUI = create<UIState>((set) => ({
   paletteOpen: false,
   settingsOpen: false,
   shutdownOpen: false,
+  focusTimerId: readBigTimer(),
   setView: (view) => set({ view }),
   setDay: (d) => set({ day: dayStart(d), selectedBlockId: undefined, editingBlockId: undefined }),
   toggleInbox: () =>
@@ -59,6 +68,15 @@ export const useUI = create<UIState>((set) => ({
   // Starting an edit selects the block; ending one (undefined) leaves the selection alone,
   // so a blur caused by clicking another block doesn't override that new selection.
   editBlock: (editingBlockId) => set(editingBlockId ? { editingBlockId, selectedBlockId: editingBlockId } : { editingBlockId: undefined }),
-  setFocusTimer: (focusTimerId) => set({ focusTimerId }),
+  // Remembered per viewer so the timer shown large survives a reload.
+  setFocusTimer: (focusTimerId) => {
+    try {
+      if (focusTimerId) localStorage.setItem('tempo.bigTimer', focusTimerId);
+      else localStorage.removeItem('tempo.bigTimer');
+    } catch {
+      /* per-viewer convenience only */
+    }
+    set({ focusTimerId });
+  },
   openBlock: (id, start, edit = false) => set({ view: 'today', day: dayStart(start), selectedBlockId: id, editingBlockId: edit ? id : undefined }),
 }));

@@ -107,6 +107,8 @@ export interface Timer {
   firedAt?: EpochMs;
   /** Idle spans the user chose to exclude; applied to steps as they are logged. */
   idleSpans?: [EpochMs, EpochMs][];
+  /** Set when the user stopped (reset) it; a timer that ran to the end leaves this unset. */
+  reset?: boolean;
   /** The recipe this timer was made from (lets a running timer be saved). */
   spec?: TimerSpec;
 }

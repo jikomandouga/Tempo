@@ -6,7 +6,7 @@ import { Ring } from '../timer/Ring';
 import { progress } from '../timer/engine';
 import { dismissTimer, primaryTimer, startPomodoro, togglePause } from '../timer/controls';
 import { Presets, usePresets } from '../timer/Presets';
-import { doneCaption, stepTone, timeText, TimerControls } from '../timer/TimerPanel';
+import { doneCaption, stepTone, TimeEdit, timeText, TimerControls } from '../timer/TimerPanel';
 
 /** Screen Wake Lock, re-acquired when the tab becomes visible again. */
 function useWakeLock(enabled: boolean) {
@@ -171,7 +171,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
         {t ? (
           <div className="focus__center">
             <Ring value={t.type === 'stopwatch' ? 0 : progress(t, now)} tone={stepTone(t)} size={ringSize} stroke={14}>
-              <div className="focus__time tnum">{timeText(t, now)}</div>
+              <TimeEdit t={t} now={now} className="focus__time tnum" />
               <div className="focus__step">
                 {t.state === 'done' ? doneCaption(t) : `${t.steps[t.stepIndex]?.label ?? ''}${t.state === 'paused' ? '・一時停止中' : ''}`}
               </div>

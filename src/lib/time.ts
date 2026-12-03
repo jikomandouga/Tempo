@@ -79,3 +79,24 @@ export function fmtDay(t: number): string {
 }
 
 export const localTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/**
+ * A time typed into a timer: 「25」 = 25 minutes, 「12:30」 = 12 min 30 s, 「1:05:00」 = 1 h 5 min,
+ * 「90秒」/「1時間」/「45分」 also work. Full-width digits are accepted. Returns ms, or null if invalid.
+ */
+export function parseTimeInput(raw: string): number | null {
+  const s = raw.normalize('NFKC').trim().replace(/\s+/g, '');
+  if (!s) return null;
+  const colon = /^(\d+)(?::(\d{1,2}))(?::(\d{1,2}))?$/.exec(s);
+  if (colon) {
+    const [a, b, c] = [colon[1], colon[2], colon[3]].map((x) => (x == null ? null : Number(x)));
+    if (c != null) return b! < 60 && c < 60 ? (a! * 3600 + b! * 60 + c) * 1000 : null;
+    return b! < 60 ? (a! * 60 + b!) * 1000 : null;
+  }
+  const units = /^(?:(\d+(?:\.\d+)?)時間)?(?:(\d+(?:\.\d+)?)分)?(?:(\d+)秒)?$/.exec(s);
+  if (units && (units[1] || units[2] || units[3])) {
+    return Math.round((Number(units[1] ?? 0) * 3600 + Number(units[2] ?? 0) * 60 + Number(units[3] ?? 0)) * 1000);
+  }
+  if (/^\d+(?:\.\d+)?$/.test(s)) return Math.round(Number(s) * 60_000);
+  return null;
+}

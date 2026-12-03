@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advance, countdown, elapsedMs, extend, interval, isDue, isLoggable, lap, pause, pomodoro, progress,
-  displayRemainingMs, remainingMs, restart, resume, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
+  displayRemainingMs, remainingMs, restart, resume, setTime, sameSpec, sanitizeSpec, skip, specOfTimer, specSummary, stop, stopwatch, timerFromSpec,
 } from './engine';
 
 const T0 = 1_700_000_000_000;
@@ -180,10 +180,48 @@ describe('stopwatch', () => {
   });
 });
 
-describe('displayRemainingMs', () => {
-  it('shows the set length of a stopped countdown instead of 0:00', () => {
+describe('finished vs reset display', () => {
+  it('a timer that ran out shows 0:00; a reset one shows its length', () => {
     const t = countdown('資料', 25 * 60_000, 1_000);
-    expect(displayRemainingMs(stop(t, 61_000).timer, 61_000)).toBe(25 * 60_000);
-    expect(displayRemainingMs(t, 61_000)).toBe(24 * 60_000);
+    const ran = advance(t, 1_000 + 25 * 60_000).timer;
+    expect(ran.state).toBe('done');
+    expect(displayRemainingMs(ran, 2e6)).toBe(0);
+    expect(progress(ran, 2e6)).toBe(1);
+    const reset = stop(t, 61_000).timer;
+    expect(displayRemainingMs(reset, 61_000)).toBe(25 * 60_000);
+    expect(progress(reset, 61_000)).toBe(0);
+    expect(restart(reset, 70_000).reset).toBeUndefined();
+  });
+
+  it('skipping the last step counts as finished, not reset', () => {
+    const t = timerFromSpec({ type: 'interval', label: '', workSec: 60, restSec: 0, rounds: 1 }, T0, cfg);
+    expect(skip(t, T0 + 1000).timer.reset).toBeUndefined();
+  });
+});
+
+describe('setTime', () => {
+  const spec = { type: 'countdown' as const, label: '', minutes: 25 };
+  it('sets the remaining time of a running or paused timer', () => {
+    const t = timerFromSpec(spec, T0, cfg);
+    expect(remainingMs(setTime(t, 10 * 60_000, T0 + 5000), T0 + 5000)).toBe(10 * 60_000);
+    const p = pause(t, T0 + 5000);
+    expect(remainingMs(setTime(p, 3 * 60_000, T0 + 9000), T0 + 9000)).toBe(3 * 60_000);
+  });
+
+  it('changes the length of a reset countdown and its automatic label; +5 grows it', () => {
+    const r = stop(timerFromSpec(spec, T0, cfg), T0 + 5000).timer;
+    const s = setTime(r, 10 * 60_000, T0 + 6000);
+    expect(s.label).toBe('10分タイマー');
+    expect(displayRemainingMs(s, T0 + 6000)).toBe(10 * 60_000);
+    expect(specOfTimer(s)).toMatchObject({ minutes: 10 });
+    expect(restart(s, T0 + 7000).endAt).toBe(T0 + 7000 + 10 * 60_000);
+    expect(displayRemainingMs(extend(s, 5 * 60_000, T0 + 8000), T0 + 8000)).toBe(15 * 60_000);
+  });
+
+  it('keeps a custom label and ignores stopwatches', () => {
+    const r = stop(timerFromSpec({ ...spec, label: '資料' }, T0, cfg), T0 + 5000).timer;
+    expect(setTime(r, 60_000, T0).label).toBe('資料');
+    const sw = timerFromSpec({ type: 'stopwatch', label: '' }, T0, cfg);
+    expect(setTime(sw, 60_000, T0)).toBe(sw);
   });
 });

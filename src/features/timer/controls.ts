@@ -5,7 +5,6 @@ import type { Timer, TimerPreset, TimerSpec } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
 import { unlockAudio } from '../../adapters/audio';
 import { toast } from '../../store/toast';
-import { useUI } from '../../store/ui';
 import { MIN } from '../../lib/time';
 import * as E from './engine';
 
@@ -36,7 +35,7 @@ export async function startSpecs(specs: TimerSpec[], link: Link = {}): Promise<T
   // Same start instant for all; createdAt is offset by 1ms per item only to keep the list order stable.
   const timers = specs.map((s, i) => ({ ...E.timerFromSpec(s, now, pomodoro, link), createdAt: now + i }));
   await addTimers(timers);
-  useUI.getState().setFocusTimer(timers[0].id);
+  // New timers join the parallel list; the large display stays as the user chose it.
   maybeAskNotify();
   return timers;
 }
@@ -118,6 +117,8 @@ export const extendTimer = async (id: string, minutes: number) => {
   return t;
 };
 export const stopTimer = (id: string) => mutateTimer(id, E.stop);
+/** Type a new time (remaining time, or the length of a reset countdown). */
+export const setTimerTime = (id: string, ms: number) => mutateTimer(id, (t, now) => E.setTime(t, ms, now));
 export const skipStep = (id: string) => mutateTimer(id, E.skip);
 export const lapTimer = (id: string) => mutateTimer(id, E.lap);
 export const restartTimer = (id: string) => mutateTimer(id, E.restart);

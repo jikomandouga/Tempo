@@ -2428,3 +2428,41 @@ kbd {
   padding: 0;
   margin-bottom: 4px;
 }
+
+/* Click-to-edit timer time: looks like plain text until hovered or focused. */
+:where(.timeedit) {
+  font: inherit; /* zero specificity: the size classes (primary__time, focus__time) win */
+}
+.timeedit {
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+  margin: 0 -5px;
+  cursor: text;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: background var(--dur-fast, 120ms), border-color var(--dur-fast, 120ms);
+}
+.timeedit:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+.timeedit--input {
+  width: 6ch;
+  background: var(--surface);
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.mini .timeedit {
+  margin: 0;
+  justify-self: end;
+}
+.mini .timeedit--input {
+  width: 7ch;
+}
+.mini .timeedit:hover {
+  background: var(--surface);
+}
