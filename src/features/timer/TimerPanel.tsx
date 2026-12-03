@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Timer } from '../../db/types';
 import { Icon } from '../../design/Icon';
 import { fmtDuration, fmtElapsed, MIN, parseTimeInput } from '../../lib/time';
@@ -40,11 +40,21 @@ export function TimeEdit({ t, now, className }: { t: Timer; now: number; classNa
   const [draft, setDraft] = useState<string | null>(null);
   const done = useRef(false);
   const initial = useRef('');
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  // Enter/Esc end editing from the keyboard: give focus back to the time button.
+  useEffect(() => {
+    if (draft === null && refocus.current) {
+      refocus.current = false;
+      btnRef.current?.focus();
+    }
+  }, [draft]);
   const text = timeText(t, now);
   if (!timeEditable(t)) return <div className={className}>{text}</div>;
   if (draft === null) {
     return (
       <button
+        ref={btnRef}
         type="button"
         className={`${className} timeedit`}
         onClick={() => {
@@ -78,8 +88,14 @@ export function TimeEdit({ t, now, className }: { t: Timer; now: number; classNa
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit(); // IME: Enter confirms the conversion first
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          // Without this the Enter would also press the button that gets focus back.
+          e.preventDefault();
+          refocus.current = true;
+          commit(); // IME: Enter confirms the conversion first
+        }
         if (e.key === 'Escape') {
+          refocus.current = true;
           done.current = true;
           setDraft(null);
         }
@@ -93,10 +109,19 @@ export function TimeEdit({ t, now, className }: { t: Timer; now: number; classNa
 export function LabelEdit({ t, className, as: Tag = 'div' }: { t: Timer; className: string; as?: 'div' | 'span' | 'h1' }) {
   const [draft, setDraft] = useState<string | null>(null);
   const done = useRef(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (draft === null && refocus.current) {
+      refocus.current = false;
+      btnRef.current?.focus();
+    }
+  }, [draft]);
   if (draft === null) {
     return (
       <Tag className={className} title={t.label}>
         <button
+          ref={btnRef}
           type="button"
           className="labeledit"
           onClick={() => {
@@ -128,8 +153,13 @@ export function LabelEdit({ t, className, as: Tag = 'div' }: { t: Timer; classNa
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit();
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            refocus.current = true;
+            commit();
+          }
           if (e.key === 'Escape') {
+            refocus.current = true;
             done.current = true;
             setDraft(null);
           }
@@ -182,7 +212,27 @@ export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg'
   );
 }
 
-function stepInfo(t: Timer) {
+/** A stopwatch's latest laps (newest first). */
+export function LapList({ laps, max = 5 }: { laps: number[]; max?: number }) {
+  if (!laps.length) return null;
+  return (
+    <ol className="laps tnum" aria-label="ラップ">
+      {laps
+        .map((l, i) => ({ l, i, d: l - (laps[i - 1] ?? 0) }))
+        .reverse()
+        .slice(0, max)
+        .map(({ l, i, d }) => (
+          <li key={i}>
+            <span>#{i + 1}</span>
+            <span>{fmtElapsed(d)}</span>
+            <span className="muted">{fmtElapsed(l)}</span>
+          </li>
+        ))}
+    </ol>
+  );
+}
+
+export function stepInfo(t: Timer) {
   const s = currentStep(t);
   if (t.state === 'done') return doneCaption(t);
   if (!s) return t.state === 'paused' ? '一時停止中' : '計測中';
@@ -214,21 +264,7 @@ function PrimaryCard({ t, now }: { t: Timer; now: number }) {
       </Ring>
       <LabelEdit t={t} className="primary__label" />
       <TimerControls t={t} />
-      {t.laps.length > 0 && (
-        <ol className="laps tnum">
-          {t.laps
-            .map((l, i) => ({ l, i, d: l - (t.laps[i - 1] ?? 0) }))
-            .reverse()
-            .slice(0, 5)
-            .map(({ l, i, d }) => (
-              <li key={i}>
-                <span>#{i + 1}</span>
-                <span>{fmtElapsed(d)}</span>
-                <span className="muted">{fmtElapsed(l)}</span>
-              </li>
-            ))}
-        </ol>
-      )}
+      <LapList laps={t.laps} />
     </section>
   );
 }

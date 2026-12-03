@@ -16,7 +16,7 @@ export async function requestNotifyPermission(): Promise<NotifyPermission> {
 
 export async function notify(title: string, body: string, tag?: string): Promise<void> {
   if (notifyPermission() !== 'granted') return;
-  const opts: NotificationOptions = { body, tag, icon: '/icon.svg' };
+  const opts: NotificationOptions = { body, tag, icon: '/icon-192.png' };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {

@@ -134,10 +134,14 @@ export default function App() {
   useEffect(() => {
     if (view !== 'focus' || !primary) return;
     const h = (e: KeyboardEvent) => {
-      if (e.key === ' ' && !isTyping(document.activeElement) && !(document.activeElement instanceof HTMLButtonElement)) {
-        e.preventDefault();
-        void togglePause(primary);
-      }
+      const el = document.activeElement;
+      const ui = useUI.getState();
+      if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      // Dialogs and the palette own the keyboard; Space on a control activates that control.
+      if (ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen) return;
+      if (isTyping(el) || el instanceof HTMLButtonElement || el?.tagName === 'A' || el?.tagName === 'SUMMARY' || el?.tagName === 'SELECT') return;
+      e.preventDefault();
+      void togglePause(primary);
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);

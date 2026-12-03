@@ -66,9 +66,11 @@ export function fmtElapsed(ms: number): string {
 }
 
 export function fmtMinutes(min: number): string {
-  if (min < 60) return `${Math.round(min)}分`;
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
+  // Round first, so 59.6 is 「1時間」, not 「60分」 (and 119.6 not 「1時間60分」).
+  const total = Math.max(0, Math.round(min));
+  if (total < 60) return `${total}分`;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return m ? `${h}時間${m}分` : `${h}時間`;
 }
 

@@ -6,7 +6,7 @@ import { Ring } from '../timer/Ring';
 import { progress } from '../timer/engine';
 import { dismissTimer, primaryTimer, startPomodoro, togglePause } from '../timer/controls';
 import { Presets, usePresets } from '../timer/Presets';
-import { doneCaption, LabelEdit, stepTone, TimeEdit, timeText, TimerControls } from '../timer/TimerPanel';
+import { LabelEdit, LapList, stepInfo, stepTone, TimeEdit, timeText, TimerControls } from '../timer/TimerPanel';
 
 /** Screen Wake Lock, re-acquired when the tab becomes visible again. */
 function useWakeLock(enabled: boolean) {
@@ -164,8 +164,8 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
     const h = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-      if (useUI.getState().paletteOpen || useUI.getState().settingsOpen) return;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (useUI.getState().paletteOpen || useUI.getState().settingsOpen || useUI.getState().shutdownOpen) return;
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && timers.length > 1) {
         e.preventDefault();
         const i = Math.max(0, timers.findIndex((x) => x.id === tid));
@@ -209,12 +209,11 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
           <div className="focus__center">
             <Ring value={t.type === 'stopwatch' ? 0 : progress(t, now)} tone={stepTone(t)} size={ringSize} stroke={14}>
               <TimeEdit t={t} now={now} className="focus__time tnum" />
-              <div className="focus__step">
-                {t.state === 'done' ? doneCaption(t) : `${t.steps[t.stepIndex]?.label ?? ''}${t.state === 'paused' ? '・一時停止中' : ''}`}
-              </div>
+              <div className="focus__step">{stepInfo(t)}</div>
             </Ring>
             <LabelEdit t={t} as="h1" className="focus__label" />
             <TimerControls t={t} size="lg" />
+            <LapList laps={t.laps} />
           </div>
         ) : (
           <div className="focus__center">

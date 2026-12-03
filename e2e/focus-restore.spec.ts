@@ -17,3 +17,24 @@ test('focus returns to the opener after Settings and the task editor close', asy
   await page.keyboard.press('Escape');
   await expect(title).toBeFocused();
 });
+
+test('focus returns to the time and name buttons after Enter/Esc in their editors', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '25分', exact: true }).click();
+  const card = page.getByRole('region', { name: '並列タイマー' }).getByRole('listitem').first();
+  const time = card.locator('button.timeedit');
+  await time.click();
+  await page.keyboard.press('Escape');
+  await expect(time).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('10');
+  await page.keyboard.press('Enter');
+  await expect(card.locator('button.timeedit')).toBeFocused();
+  await expect(card.locator('button.timeedit')).toHaveText(/^(10:00|9:5\d)/);
+  const name = card.locator('button.labeledit');
+  await name.click();
+  await page.keyboard.type('集中');
+  await page.keyboard.press('Enter');
+  await expect(card.locator('button.labeledit')).toBeFocused();
+  await expect(card.locator('button.labeledit')).toHaveText('集中');
+});

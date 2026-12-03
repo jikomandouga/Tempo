@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTimeInput } from './time';
+import { fmtMinutes, parseTimeInput } from './time';
 
 describe('parseTimeInput', () => {
   it('reads minutes, m:s, h:m:s and Japanese units', () => {
@@ -10,5 +10,15 @@ describe('parseTimeInput', () => {
     expect(parseTimeInput('90秒')).toBe(90_000);
     expect(parseTimeInput('1:75')).toBeNull();
     expect(parseTimeInput('abc')).toBeNull();
+  });
+});
+
+describe('fmtMinutes', () => {
+  it('rounds before splitting into hours', () => {
+    expect(fmtMinutes(59.6)).toBe('1時間');
+    expect(fmtMinutes(119.6)).toBe('2時間');
+    expect(fmtMinutes(119.4)).toBe('1時間59分');
+    expect(fmtMinutes(-1)).toBe('0分');
+    expect(fmtMinutes(25)).toBe('25分');
   });
 });
