@@ -39,7 +39,7 @@ function draw(frac: number, state: Timer['state'], isBreak: boolean): string {
     const grad = g.createLinearGradient(0, 0, size, size);
     if (isBreak) {
       grad.addColorStop(0, '#14b8a6');
-      grad.addColorStop(1, '#0f8a7a');
+      grad.addColorStop(1, '#0c7366');
     } else {
       grad.addColorStop(0, '#5b54f0');
       grad.addColorStop(1, '#8b5cf6');

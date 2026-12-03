@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { updateSettings, useSettings } from '../../db/settings';
 import type { Settings } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
 import { playAlarm, setVolume, unlockAudio } from '../../adapters/audio';
 import { Icon } from '../../design/Icon';
+import { useModalDialog } from '../../design/useModalDialog';
 import { Seg } from '../../design/Seg';
 import { isStandalone, promptInstall, useCanInstall } from '../../adapters/install';
 import { useUI } from '../../store/ui';
@@ -169,12 +170,7 @@ export function SettingsDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const [perm, setPerm] = useState(notifyPermission());
 
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
+  useModalDialog(ref, open);
 
   const pomo = (patch: Partial<Settings['pomodoro']>) => updateSettings({ pomodoro: { ...s.pomodoro, ...patch } });
 

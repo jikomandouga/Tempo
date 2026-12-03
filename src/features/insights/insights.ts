@@ -8,9 +8,10 @@ const activeOf = (s: TimerSession) => Math.max(0, s.activeMs - (s.idleMs ?? 0));
 /** Focus minutes per local day for `days` days starting at `from` (local midnight). */
 export function dailyFocus(sessions: TimerSession[], from: number, days: number): { day: number; min: number }[] {
   const out = Array.from({ length: days }, (_, i) => ({ day: addDays(from, i), min: 0 }));
+  const byDay = new Map(out.map((d) => [d.day, d]));
   for (const s of sessions) {
-    const i = out.findIndex((d) => d.day === dayStart(s.start));
-    if (i !== -1) out[i].min += activeOf(s) / MIN;
+    const d = byDay.get(dayStart(s.start));
+    if (d) d.min += activeOf(s) / MIN;
   }
   return out;
 }

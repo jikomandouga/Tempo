@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import type { Task } from '../../db/types';
@@ -30,6 +30,15 @@ function fmtDeadline(t: number): string {
 
 function TaskItem({ task, factor }: { task: Task; factor: number }) {
   const [editing, setEditing] = useState(false);
+  // After the editor closes, keyboard focus returns to the task (not <body>).
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!editing && refocus.current) {
+      refocus.current = false;
+      titleRef.current?.focus();
+    }
+  }, [editing]);
   const done = task.status === 'done';
   // Exactly what auto-placement reserves; shown only when the correction changes it.
   const corrected = plannedMinutes(task.estimateMin, factor);
@@ -37,7 +46,13 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
   if (editing) {
     return (
       <li className="task task--editing">
-        <TaskEditor task={task} onClose={() => setEditing(false)} />
+        <TaskEditor
+          task={task}
+          onClose={() => {
+            refocus.current = true;
+            setEditing(false);
+          }}
+        />
       </li>
     );
   }
@@ -56,7 +71,7 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
         {done && <Icon name="check" size={12} />}
       </button>
       <div className="task__body">
-        <button type="button" className="task__title task__title--btn" onClick={() => setEditing(true)} title="クリックで編集(見積もり・締切など)">
+        <button ref={titleRef} type="button" className="task__title task__title--btn" onClick={() => setEditing(true)} title="クリックで編集(見積もり・締切など)">
           {task.title}
         </button>
         <span className="task__meta">
@@ -161,7 +176,8 @@ export function Inbox() {
   const planned = tasks.filter((t) => t.status === 'planned');
   const done = tasks.filter((t) => t.status === 'done');
   const settings = useSettings();
-  const sessions = useLiveQuery(() => db.sessions.toArray(), []);
+  // Only task sessions matter for estimate correction, and only when it is on.
+  const sessions = useLiveQuery(() => (settings.autoCorrect ? db.sessions.filter((x) => !!x.taskId).toArray() : []), [settings.autoCorrect]);
   const factors = useMemo(() => (sessions && settings.autoCorrect ? computeFactors(tasks, sessions) : null), [tasks, sessions, settings.autoCorrect]);
   const factorOf = (t: Task) => (factors ? factorFor(factors, t) : 1);
 

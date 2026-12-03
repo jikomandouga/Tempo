@@ -19,6 +19,8 @@ export interface ImportReport {
   updated: number;
   series: number;
   old: number;
+  /** Blocks/series removed because the calendar marks them cancelled. */
+  removed: number;
 }
 
 /** Events that ended more than this long ago are not imported (keeps old calendars light). */
@@ -33,7 +35,7 @@ const nativeId = (uid: string) => (uid.endsWith('@tempo') ? uid.slice(0, -'@temp
  */
 export async function importEvents(parsed: ParseResult, now = Date.now()) {
   const cutoff = addDays(dayStart(now), -KEEP_PAST_DAYS);
-  const report: ImportReport = { added: 0, updated: 0, series: 0, old: 0 };
+  const report: ImportReport = { added: 0, updated: 0, series: 0, old: 0, removed: 0 };
   const masters = parsed.events.filter((e) => e.rule);
   const overrides = parsed.events.filter((e) => e.recurrenceOf);
   const singles = parsed.events.filter((e) => !e.rule && !e.recurrenceOf);
@@ -95,6 +97,42 @@ export async function importEvents(parsed: ParseResult, now = Date.now()) {
         const b: Block = { id: newId(), title: e.title, start: e.start, end: e.end, kind: e.kind, tz: localTz(), source: 'ics', icsUid: key };
         await db.blocks.add(b);
         report.added++;
+      }
+    }
+    for (const c of parsed.cancelled ?? []) {
+      const own = nativeId(c.uid);
+      const rec = (await db.recurrences.where('icsUid').equals(c.uid).first()) ?? (own ? await db.recurrences.get(own) : undefined);
+      if (c.recurrenceOf) {
+        // One occurrence cancelled: drop it from the series so it is not generated again.
+        if (rec) {
+          if (!rec.exdates.includes(c.recurrenceOf)) await db.recurrences.update(rec.id, { exdates: [...rec.exdates, c.recurrenceOf].sort() });
+          const occ = await db.blocks.where('[recurrenceId+occ]').equals([rec.id, c.recurrenceOf]).first();
+          if (occ) {
+            await db.blocks.delete(occ.id);
+            report.removed++;
+          }
+        }
+        // A previously imported override of that occurrence.
+        const ov = await db.blocks.where('icsUid').equals(`${c.uid}#${c.recurrenceOf}`).toArray();
+        for (const b of ov) await db.blocks.delete(b.id);
+        report.removed += ov.length;
+        continue;
+      }
+      // The whole event or series cancelled.
+      const single = (await db.blocks.where('icsUid').equals(c.uid).first()) ?? (own && !rec ? await db.blocks.get(own) : undefined);
+      if (single && !single.recurrenceId) {
+        await db.blocks.delete(single.id);
+        report.removed++;
+      }
+      if (rec) {
+        // Coming occurrences go; past ones stay as a record, detached from the removed series.
+        const occ = await db.blocks.where('recurrenceId').equals(rec.id).toArray();
+        for (const b of occ) {
+          if (b.start >= dayStart(now)) await db.blocks.delete(b.id);
+          else await db.blocks.update(b.id, { recurrenceId: undefined, occ: undefined });
+        }
+        await db.recurrences.delete(rec.id);
+        report.removed++;
       }
     }
     // Occurrences for the coming weeks, inside the same undo step.

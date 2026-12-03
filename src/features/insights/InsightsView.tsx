@@ -115,14 +115,27 @@ function EnergyTicks() {
 
 const PERIODS = [7, 30, 90] as const;
 
+/** Hour ticks + 高/中/低 legend under the energy strips (shown whether or not there is a suggestion). */
+function EnergyLegend() {
+  return (
+    <>
+      <EnergyTicks />
+      <div className="energy__legend small muted" aria-hidden="true">
+        <span className="energy__cell energy--high" /> 高 <span className="energy__cell energy--mid" /> 中 <span className="energy__cell energy--low" /> 低
+      </div>
+    </>
+  );
+}
+
 export function Insights({ now }: { now: number }) {
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>(7);
   const s = useSettings();
   const today = dayStart(now);
   const from = addDays(today, -(period - 1));
   const data = useLiveQuery(async () => {
-    const [sessions, allSessions, tasks] = await Promise.all([db.sessions.where('start').aboveOrEqual(from).toArray(), db.sessions.toArray(), db.tasks.toArray()]);
-    return { sessions, allSessions, tasks };
+    // One scan of the sessions; the period is a filter of it.
+    const [allSessions, tasks] = await Promise.all([db.sessions.toArray(), db.tasks.toArray()]);
+    return { sessions: allSessions.filter((x) => x.start >= from), allSessions, tasks };
   }, [from]);
 
   const view = useMemo(() => {
@@ -137,7 +150,8 @@ export function Insights({ now }: { now: number }) {
     const tagRows = [...factors.byTag.entries()].sort((a, b) => b[1].samples - a[1].samples).slice(0, 8);
     const learned = learnEnergy(data.allSessions, s.workHours, now);
     const best = hourly.reduce((bi, v, i, arr) => (v > arr[bi] ? i : bi), 0);
-    return { daily, hourly, total, activeDays, doneInPeriod, factors, rows, tagRows, learned, best, sessions: data.sessions.length };
+    return { daily, hourly, total, activeDays, doneInPeriod, factors, rows, tagRows, learned, best, // Sessions fully excluded as idle don't count (the charts don't show them either).
+      sessions: data.sessions.filter((x) => x.activeMs - (x.idleMs ?? 0) > 0).length };
     // `now` changes every frame while timers run; recompute per minute is plenty.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, from, period, s.workHours, Math.floor(now / 60_000)]);
@@ -239,6 +253,7 @@ export function Insights({ now }: { now: number }) {
         <div className="energy-box">
           <h3 className="small">エネルギーの時間帯(おまかせ配置で使用)</h3>
           <EnergyStrip profile={s.energyProfile} label="いまの設定" />
+          {'need' in view.learned && <EnergyLegend />}
           {'need' in view.learned ? (
             <p className="muted small">
               直近4週間で{LEARN_MIN_SESSIONS}回・{LEARN_MIN_DAYS}日以上の記録がたまると、実際に集中している時間帯から提案します(いま{view.learned.need.sessions}回・{view.learned.need.days}日)。
@@ -246,10 +261,7 @@ export function Insights({ now }: { now: number }) {
           ) : (
             <>
               <EnergyStrip profile={view.learned.profile} label="記録からの提案" />
-              <EnergyTicks />
-              <div className="energy__legend small muted" aria-hidden="true">
-                <span className="energy__cell energy--high" /> 高 <span className="energy__cell energy--mid" /> 中 <span className="energy__cell energy--low" /> 低
-              </div>
+              <EnergyLegend />
               <button className="btn" onClick={applyLearned} disabled={sameProfile}>
                 {sameProfile ? '反映済み' : '提案を設定に反映'}
               </button>

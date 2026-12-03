@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { deleteBlock } from '../../db/actions';
-import { useHistory } from '../../db/history';
+import { type Entry, useHistory } from '../../db/history';
 import { deleteSeriesFrom, ensureOccurrences, setRepeat } from '../../db/recurring';
 import type { Block, Recurrence } from '../../db/types';
 import { Icon } from '../../design/Icon';
@@ -42,8 +42,8 @@ export function offerApplyToFollowing(b: Block) {
     action: {
       label: '以降すべてに適用',
       run: async () => {
-        await setRepeat(b.id, 'same');
-        toast({ message: 'この回以降の予定に適用しました(Ctrl+Z で元に戻せます)', tone: 'success' });
+        const entry = await setRepeat(b.id, 'same');
+        if (entry) undoToast('この回以降の予定に適用しました', entry, 'success');
       },
     },
   });
@@ -77,10 +77,11 @@ export function RepeatMenu({ block, rec, onClose }: { block: Block; rec?: Recurr
     return () => window.removeEventListener('pointerdown', onDown, true);
   }, []);
 
-  const pick = async (fn: () => Promise<unknown>, msg: string) => {
-    onClose(true);
-    await fn();
-    toast({ message: msg, tone: 'success' });
+  /** `gone`: the block itself is removed, so there is nothing to put focus back on. */
+  const pick = async (fn: () => Promise<Entry | null>, msg: string, gone = false) => {
+    onClose(!gone);
+    const entry = await fn();
+    if (entry) undoToast(msg, entry, 'success');
   };
 
   return (
@@ -117,7 +118,7 @@ export function RepeatMenu({ block, rec, onClose }: { block: Block; rec?: Recurr
           <button role="menuitem" className="menu__item" onClick={() => pick(() => setRepeat(block.id, null), 'この回以降の繰り返しを止めました')}>
             <Icon name="close" size={14} /> この回から繰り返さない
           </button>
-          <button role="menuitem" className="menu__item menu__item--danger" onClick={() => pick(() => deleteSeriesFrom(block.id), `${key.slice(5).replace('-', '/')}以降の回を削除しました`)}>
+          <button role="menuitem" className="menu__item menu__item--danger" onClick={() => pick(() => deleteSeriesFrom(block.id), `${key.slice(5).replace('-', '/')}以降の回を削除しました`, true)}>
             <Icon name="trash" size={14} /> この回以降をすべて削除
           </button>
         </>

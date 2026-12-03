@@ -1,6 +1,6 @@
 /** Recurring series: create, split, end, and materialize occurrences as blocks. */
 import { db } from './db';
-import { undoable } from './history';
+import { undoableEntry } from './history';
 import type { Block, Recurrence } from './types';
 import { newId } from '../lib/id';
 import { dateKey, expand, hhmm, presetRule, type RRule, shiftKey } from '../lib/recurrence';
@@ -132,9 +132,10 @@ function retarget(rule: RRule, dtstart: string): RRule {
  * Edited later occurrences are kept as normal blocks, and their dates are excluded from
  * the new series so they aren't duplicated.
  */
+/** Returns the undo entry (null when nothing changed, e.g. the block is gone). */
 export async function setRepeat(blockId: string, rule: RRule | 'same' | null) {
   const label = rule === null ? '繰り返しを停止' : rule === 'same' ? '以降の予定に適用' : '繰り返しを設定';
-  return undoable(label, async () => {
+  const [, entry] = await undoableEntry(label, async () => {
     const b = await db.blocks.get(blockId);
     if (!b) return;
     const old = b.recurrenceId ? await db.recurrences.get(b.recurrenceId) : undefined;
@@ -153,15 +154,17 @@ export async function setRepeat(blockId: string, rule: RRule | 'same' | null) {
     const fresh = await db.blocks.get(b.id);
     if (fresh) await startSeries(fresh, next, carry);
   });
+  return entry;
 }
 
 /** Delete this occurrence and every later one. */
 export async function deleteSeriesFrom(blockId: string) {
-  return undoable('繰り返しの予定を削除', async () => {
+  const [, entry] = await undoableEntry('繰り返しの予定を削除', async () => {
     const b = await db.blocks.get(blockId);
     const r = b?.recurrenceId ? await db.recurrences.get(b.recurrenceId) : undefined;
     if (!b || !r) return;
     await endSeriesFrom(r, b.occ ?? dateKey(b.start), b.id);
     await db.blocks.delete(b.id);
   });
+  return entry;
 }

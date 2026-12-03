@@ -85,6 +85,7 @@ describe('import', () => {
     ].join('\r\n');
     const r = parseICS(ics);
     expect(r.skipped).toMatchObject({ allDay: 1, cancelled: 1 });
+    expect(r.cancelled).toEqual([{ uid: 'd' }]);
     const a = r.events.find((e) => e.uid === 'a')!;
     expect(a.end - a.start).toBe(45 * 60_000);
     const master = r.events.find((e) => e.uid === 'b' && e.rule)!;

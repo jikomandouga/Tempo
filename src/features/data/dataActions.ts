@@ -42,7 +42,7 @@ export async function importCalendarFile(file: File): Promise<{ error: string } 
   if (report.old) notes.push(`30日より前の${report.old}件`);
   if (parsed.skipped.allDay) notes.push(`終日の${parsed.skipped.allDay}件`);
   if (parsed.skipped.unsupported.length) notes.push(`対応していない繰り返しの${parsed.skipped.unsupported.length}件(最初の1回のみ)`);
-  const msg = `カレンダーを読み込みました:追加 ${report.added}件・更新 ${report.updated}件` + (notes.length ? `(読み込まなかったもの:${notes.join('、')})` : '');
+  const msg = `カレンダーを読み込みました:追加 ${report.added}件・更新 ${report.updated}件` + (report.removed ? `・キャンセルで削除 ${report.removed}件` : '') + (notes.length ? `(読み込まなかったもの:${notes.join('、')})` : '');
   undoToast(msg, entry, 'success');
   return { ok: true };
 }

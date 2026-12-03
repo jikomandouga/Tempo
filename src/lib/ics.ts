@@ -259,10 +259,12 @@ export interface ParsedEvent {
 export interface ParseResult {
   events: ParsedEvent[];
   skipped: { allDay: number; cancelled: number; unsupported: string[]; invalid: number };
+  /** STATUS:CANCELLED events: a whole event/series, or one occurrence (recurrenceOf = its local date). */
+  cancelled: { uid: string; recurrenceOf?: string }[];
 }
 
 export function parseICS(text: string): ParseResult {
-  const res: ParseResult = { events: [], skipped: { allDay: 0, cancelled: 0, unsupported: [], invalid: 0 } };
+  const res: ParseResult = { events: [], skipped: { allDay: 0, cancelled: 0, unsupported: [], invalid: 0 }, cancelled: [] };
   let cur: Prop[] | null = null;
   let depth = 0; // nested components inside VEVENT (VALARM)
   for (const line of unfold(text)) {
@@ -290,6 +292,14 @@ function handleEvent(props: Prop[], res: ParseResult) {
   const get = (n: string) => props.find((p) => p.name === n);
   if (get('STATUS')?.value.toUpperCase() === 'CANCELLED') {
     res.skipped.cancelled++;
+    const uid = get('UID')?.value.trim();
+    if (uid) {
+      const rid = get('RECURRENCE-ID');
+      const w = rid && parseWhen(rid.value, rid.params);
+      // A cancelled occurrence with an unreadable RECURRENCE-ID must not cancel the whole series.
+      if (!rid) res.cancelled.push({ uid });
+      else if (w) res.cancelled.push({ uid, recurrenceOf: w.allDay ? w.key : dateKey(w.t) });
+    }
     return;
   }
   const ds = get('DTSTART');

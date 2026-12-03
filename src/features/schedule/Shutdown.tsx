@@ -7,6 +7,7 @@ import { ensureOccurrences } from '../../db/recurring';
 import { getSettings } from '../../db/settings';
 import type { Task } from '../../db/types';
 import { Icon } from '../../design/Icon';
+import { useModalDialog } from '../../design/useModalDialog';
 import { addDays, atMinute, dayStart, fmtClock, fmtDay, fmtMinutes, MIN } from '../../lib/time';
 import { useUI } from '../../store/ui';
 import { computeFactors, factorFor, MIN_SAMPLES } from './estimate';
@@ -44,23 +45,14 @@ export function Shutdown() {
     if (!open) setLast(null);
   }, [open]);
 
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
+  useModalDialog(ref, open);
 
   const d0 = dayStart(Date.now());
   const d1 = addDays(d0, 1);
   const data = useLiveQuery(async () => {
     if (!open) return null;
-    const [blocks, sessions, tasks, allSessions] = await Promise.all([
-      db.blocks.where('start').between(d0, d1, true, false).toArray(),
-      db.sessions.where('start').between(d0, d1, true, false).toArray(),
-      db.tasks.toArray(),
-      db.sessions.toArray(),
-    ]);
+    const [blocks, tasks, allSessions] = await Promise.all([db.blocks.where('start').between(d0, d1, true, false).toArray(), db.tasks.toArray(), db.sessions.toArray()]);
+    const sessions = allSessions.filter((x) => x.start >= d0 && x.start < d1);
     const todayTaskIds = new Set(blocks.filter((b) => b.taskId).map((b) => b.taskId!));
     const byId = new Map(tasks.map((t) => [t.id, t]));
     const planned = [...todayTaskIds].map((id) => byId.get(id)).filter((t): t is Task => !!t && t.status !== 'dropped');

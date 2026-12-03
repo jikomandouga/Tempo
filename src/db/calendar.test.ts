@@ -108,6 +108,55 @@ describe('calendar import', () => {
   });
 });
 
+describe('calendar cancellations', () => {
+  const ev = (lines: string[]) => ['BEGIN:VCALENDAR', ...lines, 'END:VCALENDAR'].join('\r\n');
+  const day2 = (h: number) => stamp(addDays(tomorrow, 2) + h * HOUR);
+
+  it('drops a cancelled occurrence from a series and removes a cancelled single event', async () => {
+    await importEvents(parseICS(cal('会議')));
+    expect((await db.blocks.toArray()).filter((b) => b.title === '毎日の朝会')).toHaveLength(5);
+    const p = parseICS(
+      ev([
+        'BEGIN:VEVENT', 'UID:series@example', `RECURRENCE-ID:${day2(9)}`, 'STATUS:CANCELLED', `DTSTART:${day2(9)}`, 'END:VEVENT',
+        'BEGIN:VEVENT', 'UID:one@example', 'STATUS:CANCELLED', `DTSTART:${stamp(tomorrow + 10 * HOUR)}`, 'END:VEVENT',
+      ]),
+    );
+    expect(p.cancelled).toHaveLength(2);
+    expect(p.skipped.cancelled).toBe(2);
+    const r = await importEvents(p);
+    expect(r.report.removed).toBe(2);
+    const blocks = await db.blocks.toArray();
+    expect(blocks.filter((b) => b.title === '毎日の朝会')).toHaveLength(4);
+    expect(blocks.some((b) => b.title === '会議')).toBe(false);
+    const rec = await db.recurrences.where('icsUid').equals('series@example').first();
+    expect(rec?.exdates).toHaveLength(1);
+
+    // One undo brings both back.
+    await undo();
+    expect((await db.blocks.toArray()).filter((b) => b.title === '毎日の朝会')).toHaveLength(5);
+    expect((await db.blocks.toArray()).some((b) => b.title === '会議')).toBe(true);
+  });
+
+  it('a master plus its cancelled occurrence in one file never generates that date', async () => {
+    const p = parseICS(
+      ev([
+        'BEGIN:VEVENT', 'UID:s2@example', 'SUMMARY:朝会', `DTSTART:${stamp(tomorrow + 9 * HOUR)}`, `DTEND:${stamp(tomorrow + 9.5 * HOUR)}`, 'RRULE:FREQ=DAILY;COUNT=4', 'END:VEVENT',
+        'BEGIN:VEVENT', 'UID:s2@example', `RECURRENCE-ID:${day2(9)}`, 'STATUS:CANCELLED', `DTSTART:${day2(9)}`, 'END:VEVENT',
+      ]),
+    );
+    await importEvents(p);
+    expect((await db.blocks.toArray()).filter((b) => b.title === '朝会')).toHaveLength(3);
+  });
+
+  it('a cancelled series removes the series and its coming occurrences', async () => {
+    await importEvents(parseICS(cal('会議')));
+    const r = await importEvents(parseICS(ev(['BEGIN:VEVENT', 'UID:series@example', 'STATUS:CANCELLED', `DTSTART:${stamp(tomorrow + 9 * HOUR)}`, 'END:VEVENT'])));
+    expect(r.report.removed).toBe(1);
+    expect(await db.recurrences.count()).toBe(0);
+    expect((await db.blocks.toArray()).filter((b) => b.title === '毎日の朝会')).toHaveLength(0);
+  });
+});
+
 describe('backup', () => {
   it('validates and restores everything', async () => {
     await createTask({ title: 'T' });
