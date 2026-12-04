@@ -114,9 +114,12 @@ describe('game records', () => {
 
 describe('pet settings', () => {
   it('are checked field by field', () => {
-    const raw = { goalMin: 99999, budgetMin: -5, penalty: 'x', born: 'bad', name: '  タマ  ', seenStage: 9, earn: 'yes' };
+    const raw = { goalMin: 99999, budgetMin: -5, penalty: 'x', born: 'bad', name: '  タマ  ', seenStage: 9, earn: 'yes', kind: 'robot' };
     expect(normalizeSettings({ pet: raw as never }).pet).toEqual({ ...DEFAULT_SETTINGS.pet, goalMin: 720, budgetMin: 0, name: 'タマ', seenStage: 5, born: undefined });
     expect(normalizeSettings({}).pet).toEqual(DEFAULT_SETTINGS.pet);
+    // Rows saved before there was a choice of look are the round creature.
+    expect(normalizeSettings({ pet: { ...DEFAULT_SETTINGS.pet, kind: undefined as never } }).pet.kind).toBe('tama');
+    expect(normalizeSettings({ pet: { ...DEFAULT_SETTINGS.pet, kind: 'girl' } }).pet.kind).toBe('girl');
     for (const born of ['0001-01-01', '2026-02-30', '2026-13-01', '2026-1-1']) expect(normalizeSettings({ pet: { ...DEFAULT_SETTINGS.pet, born } }).pet.born).toBeUndefined();
     expect(normalizeSettings({ pet: { ...DEFAULT_SETTINGS.pet, born: '2024-02-29' } }).pet.born).toBe('2024-02-29');
   });

@@ -140,9 +140,13 @@ export interface TimerSession {
 
 export type PenaltyLevel = 'gentle' | 'normal' | 'strict';
 
+/** How the pet looks (DESIGN.md 3.6): the round creature or an anime-style girl. Same rules. */
+export type PetKind = 'tama' | 'girl';
+
 /** The pet that grows with focus (DESIGN.md 3.6). */
 export interface PetSettings {
   enabled: boolean;
+  kind: PetKind;
   /** Empty until the user names it (shown as the default name). */
   name: string;
   /** Local date 'YYYY-MM-DD' the pet was born; XP counts from this day. Set once. */

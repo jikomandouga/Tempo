@@ -4,7 +4,7 @@
  * deleting records, or changing the settings, always gives a consistent answer. Only the highest
  * stage already announced is stored (settings.pet.seenStage), so the pet never shrinks.
  */
-import type { PenaltyLevel, PetSettings, PlaySession, Timer, TimerSession } from '../../db/types';
+import type { PenaltyLevel, PetKind, PetSettings, PlaySession, Timer, TimerSession } from '../../db/types';
 import { idleWithin } from '../../db/idle';
 import { elapsedMs } from '../timer/engine';
 import { dateKey, keyToDay, shiftKey } from '../../lib/recurrence';
@@ -20,7 +20,10 @@ export const STAGES = [
 ] as const;
 export const MAX_STAGE = STAGES.length - 1;
 
-export const DEFAULT_PET_NAME = 'ちくたま';
+/** The looks (same rules), each with its own default name. */
+export const PET_KINDS: readonly PetKind[] = ['tama', 'girl'];
+export const KIND_LABEL: Record<PetKind, string> = { tama: 'いきもの', girl: '女の子' };
+export const DEFAULT_PET_NAMES: Record<PetKind, string> = { tama: 'ちくたま', girl: 'こよみ' };
 /** Reaching the daily focus goal. */
 export const GOAL_BONUS = 30;
 /** Per day of the current goal streak, up to STREAK_CAP days. */
@@ -40,7 +43,7 @@ export type Mood = 'sick' | 'sad' | 'happy' | 'good' | 'normal';
 
 export const MOOD_LABEL: Record<Mood, string> = { sick: 'ぐったり', sad: 'しょんぼり', happy: 'ごきげん', good: 'げんき', normal: 'ふつう' };
 
-export const petName = (pet: Pick<PetSettings, 'name'>) => pet.name || DEFAULT_PET_NAME;
+export const petName = (pet: Pick<PetSettings, 'name' | 'kind'>) => pet.name || DEFAULT_PET_NAMES[pet.kind] || DEFAULT_PET_NAMES.tama;
 
 export function stageFor(xp: number): number {
   let s = 0;

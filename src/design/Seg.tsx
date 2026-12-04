@@ -1,16 +1,29 @@
-import { useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 
 /**
  * Segmented single choice (radio group). type="button" so it never submits a surrounding form.
  * Keyboard as a WAI-ARIA radio group: one Tab stop (the checked option), arrows move and select.
+ * An option's label may hold a picture; its text names the option.
  */
-export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+export function Seg<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  className = '',
+}: {
+  value: T;
+  options: [T, ReactNode][];
+  onChange: (v: T) => void;
+  label: string;
+  className?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const hasChecked = options.some(([v]) => v === value);
   return (
     <div
       ref={ref}
-      className="seg"
+      className={`seg ${className}`.trim()}
       role="radiogroup"
       aria-label={label}
       onKeyDown={(e) => {

@@ -1,6 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 // The pet (DESIGN.md 3.6): focus grows it, too much game time costs XP and its mood.
+
+/** Start a timer and wait until it is stored, so its start time is set before the clock jumps. */
+async function start(page: Page, button: string, label = button) {
+  await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(page.getByRole('region', { name: '並列タイマー' }).getByRole('listitem', { name: label })).toBeVisible();
+}
 
 test('the egg hatches after 30 minutes of focus; naming it from the toast', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-03T09:00:00+09:00') });
@@ -9,7 +15,7 @@ test('the egg hatches after 30 minutes of focus; naming it from the toast', asyn
   await expect(card).toContainText('ちくたま');
   await expect(card).toContainText('たまご');
 
-  await page.getByRole('button', { name: '50分', exact: true }).click();
+  await start(page, '50分', '50分タイマー');
   await page.clock.fastForward('31:00'); // counted in whole minutes
   const toasts = page.locator('.toasts');
   await expect(toasts).toContainText('たまごがかえりました');
@@ -33,12 +39,12 @@ test('game overtime costs XP and makes the pet sad, but it never shrinks', async
   await page.goto('/');
   const card = page.getByRole('region', { name: 'ペット' });
 
-  await page.getByRole('button', { name: '50分', exact: true }).click();
+  await start(page, '50分', '50分タイマー');
   await page.clock.fastForward('50:30');
   await expect(card).toContainText('50 XP');
 
   // 60 minutes allowed, then 20 more on purpose: 20 min over × 2 XP.
-  await page.getByRole('button', { name: '🎮 ゲーム', exact: true }).click();
+  await start(page, '🎮 ゲーム', 'ゲーム');
   await page.clock.fastForward('01:00:30');
   await page.locator('.toasts').getByRole('button', { name: '延長する(ペットが悲しむ)' }).click();
   await page.clock.fastForward('20:00');
@@ -114,6 +120,37 @@ test('turning the pet off hides it and every game control', async ({ page }) => 
   await expect(page.getByRole('region', { name: 'ペット' })).toBeVisible();
 });
 
+test('the look: the round creature or the girl, chosen in the dialog or the settings', async ({ page }) => {
+  await page.goto('/');
+  const card = page.getByRole('region', { name: 'ペット' });
+  await expect(card).toContainText('ちくたま');
+  await card.getByRole('button', { name: /のようすを見る/ }).click();
+  const dlg = page.getByRole('dialog');
+  const looks = dlg.getByRole('radiogroup', { name: '見た目' });
+  await expect(looks.getByRole('radio', { name: 'いきもの' })).toHaveAttribute('aria-checked', 'true');
+  await looks.getByRole('radio', { name: '女の子' }).click();
+  await expect(dlg.getByRole('status')).toContainText('見た目を「女の子」にしました');
+  await expect(dlg).toHaveAccessibleName('こよみ'); // the default name follows the look
+  await expect(looks.getByRole('radio', { name: '女の子' })).toBeFocused();
+  await dlg.getByRole('button', { name: '閉じる' }).click();
+  await expect(card).toContainText('こよみ');
+  await expect(card.locator('svg.pet--girl')).toHaveCount(1);
+
+  // Kept after a reload; the settings show and change the same choice.
+  await page.reload();
+  await expect(card).toContainText('こよみ');
+  await page.getByRole('button', { name: '設定' }).click();
+  const settings = page.getByRole('dialog', { name: '設定' });
+  const setLooks = settings.getByRole('radiogroup', { name: '見た目' });
+  await expect(setLooks.getByRole('radio', { name: '女の子' })).toHaveAttribute('aria-checked', 'true');
+  await expect(settings.getByRole('textbox', { name: '名前' })).toHaveAttribute('placeholder', 'こよみ');
+  await setLooks.getByRole('radio', { name: 'いきもの' }).click();
+  await expect(setLooks.getByRole('radio', { name: 'いきもの' })).toHaveAttribute('aria-checked', 'true');
+  await settings.getByRole('button', { name: '閉じる' }).click();
+  await expect(card).toContainText('ちくたま');
+  await expect(card.locator('svg.pet--tama')).toHaveCount(1);
+});
+
 test('育て方 opens the settings; closing them returns to the pet card', async ({ page }) => {
   await page.goto('/');
   const open = page.getByRole('region', { name: 'ペット' }).getByRole('button', { name: /のようすを見る/ });
@@ -145,7 +182,7 @@ test('Focus: the pet keeps you company while working, not while playing', async 
 test('Today progress counts the running timer the same way as the pet', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-03T09:00:00+09:00') });
   await page.goto('/');
-  await page.getByRole('button', { name: '25分', exact: true }).click();
+  await start(page, '25分', '25分タイマー');
   await page.clock.fastForward('10:30');
   // Whole minutes on the clock's minute (the timer started a moment after 9:00), nothing logged yet.
   await expect(page.getByRole('region', { name: 'ペット' }).locator('dd').first()).toHaveText('9分 / 2時間');

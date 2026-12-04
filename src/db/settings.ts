@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoCorrect: true,
   reminders: { timer5: true, blockSoon: true, hardStart: true },
   idleMin: 15,
-  pet: { enabled: true, name: '', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0 },
+  pet: { enabled: true, kind: 'tama', name: '', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0 },
 };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -36,6 +36,7 @@ function normalizePet(raw: Partial<PetSettings> | undefined): PetSettings {
   const p = raw ?? {};
   return {
     enabled: typeof p.enabled === 'boolean' ? p.enabled : d.enabled,
+    kind: p.kind === 'tama' || p.kind === 'girl' ? p.kind : d.kind,
     name: typeof p.name === 'string' ? p.name.trim().slice(0, 20) : d.name,
     born: isBirthday(p.born) ? p.born : undefined,
     goalMin: intIn(p.goalMin, 10, 720, d.goalMin),

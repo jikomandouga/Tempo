@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { PetSettings, Timer } from '../../db/types';
 import { MIN } from '../../lib/time';
 import { countdown, pause, pomodoro, stopwatch } from '../timer/engine';
-import { allowanceMin, bornKey, computePet, liveFocusIn, MAX_DAYS, tally, type Usage } from './pet';
+import { allowanceMin, bornKey, computePet, liveFocusIn, MAX_DAYS, petName, tally, type Usage } from './pet';
 import { shiftKey } from '../../lib/recurrence';
 
 // 2026-11-30 is a Monday; "now" is Wednesday 2026-12-02 15:00 local time.
 const NOW = new Date(2026, 11, 2, 15).getTime();
 const WORK = [1, 2, 3, 4, 5];
-const base: PetSettings = { enabled: true, name: '', born: '2026-11-30', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0 };
+const base: PetSettings = { enabled: true, kind: 'tama', name: '', born: '2026-11-30', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0 };
 const pet = (p: Partial<PetSettings> = {}): PetSettings => ({ ...base, ...p });
 /** Usage per day key: [focus minutes, game minutes]. */
 const U = (days: Record<string, [number, number]>) =>
@@ -144,6 +144,14 @@ describe('mood', () => {
     const p = { budgetMin: 0, earn: false, born: '2026-12-02' };
     expect(mood({ '2026-12-02': [0, 14] }, p)).toBe('sad');
     expect(mood({ '2026-12-02': [0, 15] }, p)).toBe('sick');
+  });
+});
+
+describe('names', () => {
+  it('the default name follows the look; a given name is kept', () => {
+    expect(petName({ name: '', kind: 'tama' })).toBe('ちくたま');
+    expect(petName({ name: '', kind: 'girl' })).toBe('こよみ');
+    expect(petName({ name: 'モチ', kind: 'girl' })).toBe('モチ');
   });
 });
 

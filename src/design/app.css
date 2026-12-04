@@ -2850,6 +2850,252 @@ kbd {
   stroke-width: 1;
 }
 
+/* The girl (same stages and moods; a new outfit at each stage). */
+.pet--girl {
+  --girl-hair-hi: #b4a8ff;
+  --girl-hair: #8474f0;
+  --girl-hair-lo: #7262e4;
+  --girl-skin: #ffeadf;
+  --girl-eye: #2f2477;
+  --girl-eye-lo: #9284f8;
+  --girl-dress: #5b54d6;
+  --girl-dress-lo: #4038b0;
+  --girl-ribbon: #ff6f9a;
+  --girl-shoe: #3b2f7d;
+  --girl-mouth: #9b3557;
+}
+.pet--girl.pet--s0 {
+  --pet-hi: #fff8f3;
+  --pet-lo: #f2d2dd;
+}
+.pet--girl.pet--s0.pet--sick {
+  --pet-hi: #eef1f5;
+  --pet-lo: #a7b0bf;
+}
+.pet--girl.pet--s1 {
+  --girl-dress: #ffc9db;
+  --girl-dress-lo: #f29dbd;
+}
+.pet--girl.pet--s2 {
+  --girl-dress: #9fd0ff;
+  --girl-dress-lo: #6aa9ef;
+}
+.pet--girl.pet--s3 {
+  --girl-dress: #74d3b2;
+  --girl-dress-lo: #3fae8a;
+}
+.pet--girl.pet--s4 {
+  --girl-dress: #d6587f;
+  --girl-dress-lo: #b23c62;
+}
+.pet--girl.pet--s5 {
+  --girl-dress: #ffd36e;
+  --girl-dress-lo: #e6a63a;
+}
+.pet--girl.pet--sick {
+  --girl-skin: #eef0f7;
+}
+.girl__hair-hi {
+  stop-color: var(--girl-hair-hi);
+}
+.girl__hair-mid {
+  stop-color: var(--girl-hair);
+}
+.girl__eye-top {
+  stop-color: var(--girl-eye);
+}
+.girl__eye-bottom {
+  stop-color: var(--girl-eye-lo);
+}
+.girl__shade-top {
+  stop-color: #4b5fd0;
+  stop-opacity: 0.26;
+}
+.girl__shade-end {
+  stop-color: #4b5fd0;
+  stop-opacity: 0;
+}
+.girl__skin {
+  fill: var(--girl-skin);
+  stroke: var(--pet-ink);
+  stroke-width: 2;
+}
+.girl__hair,
+.girl__hair-back {
+  stroke: var(--pet-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.girl__hair-back {
+  fill: var(--girl-hair-lo);
+}
+.girl__shine {
+  fill: none;
+  stroke: #fff;
+  stroke-opacity: 0.55;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.girl__iris {
+  stroke: var(--pet-ink);
+  stroke-width: 0.8;
+}
+.girl__pupil {
+  fill: var(--girl-eye);
+  opacity: 0.85;
+}
+.girl__lash,
+.girl__brow,
+.girl__line {
+  fill: none;
+  stroke: var(--pet-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.girl__lash {
+  stroke-width: 1.9;
+}
+.girl__brow {
+  stroke-width: 1.4;
+}
+.girl__line {
+  stroke-width: 1.6;
+}
+.girl__mouth {
+  fill: var(--girl-mouth);
+  stroke: var(--pet-ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.girl__bag {
+  fill: none;
+  stroke: #8a93c9;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.girl__tear-shine {
+  fill: #fff;
+  opacity: 0.85;
+}
+.girl__gloom {
+  fill: none;
+  stroke: var(--pet-ink);
+  stroke-width: 1;
+  stroke-linecap: round;
+  opacity: 0.35;
+}
+.girl__dress {
+  fill: var(--girl-dress);
+  stroke: var(--pet-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.girl__collar,
+.girl__pin {
+  fill: #fff;
+  stroke: var(--pet-ink);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+.girl__belt {
+  fill: none;
+  stroke: var(--girl-dress-lo);
+  stroke-width: 2.2;
+}
+.girl__trim {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.girl__strand {
+  fill: none;
+  stroke: var(--pet-ink);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  opacity: 0.35;
+}
+.girl__wing {
+  fill: #fdfbff;
+  stroke: var(--pet-ink);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.girl__limb {
+  fill: none;
+  stroke: var(--pet-ink);
+  stroke-width: 6.6;
+  stroke-linecap: round;
+}
+.girl__sleeve,
+.girl__leg {
+  fill: none;
+  stroke-width: 4.4;
+  stroke-linecap: round;
+}
+.girl__sleeve {
+  stroke: var(--girl-dress);
+}
+.girl__leg {
+  stroke: var(--girl-skin);
+}
+.girl__hand {
+  fill: var(--girl-skin);
+  stroke: var(--pet-ink);
+  stroke-width: 1.2;
+}
+.girl__shoe {
+  fill: var(--girl-shoe);
+  stroke: var(--pet-ink);
+  stroke-width: 1.2;
+}
+.girl__ribbon {
+  fill: var(--girl-ribbon);
+  stroke: var(--pet-ink);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+.girl__gold {
+  fill: var(--pet-gold);
+  stroke: var(--pet-ink);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+.girl__wand,
+.girl__pin-hand {
+  fill: none;
+  stroke: var(--pet-ink);
+  stroke-linecap: round;
+}
+.girl__wand {
+  stroke-width: 2;
+}
+.girl__pin-hand {
+  stroke-width: 1;
+}
+.girl__ahoge-ink,
+.girl__ahoge {
+  fill: none;
+  stroke-linecap: round;
+}
+.girl__ahoge-ink {
+  stroke: var(--pet-ink);
+  stroke-width: 4.4;
+}
+.girl__ahoge {
+  stroke: var(--girl-hair);
+  stroke-width: 2.4;
+}
+.girl__egg-band {
+  fill: none;
+  stroke: var(--girl-ribbon);
+  stroke-width: 5;
+}
+.girl__egg-dot {
+  fill: var(--girl-ribbon);
+  opacity: 0.45;
+}
+
 /* A little life: slow bob, blink, swaying sprout. Still when exhausted or in Focus. */
 .pet__bob {
   transform-box: view-box;
@@ -2869,6 +3115,12 @@ kbd {
 }
 .pet__sprout {
   transform-box: view-box;
+  animation: pet-sway 4.2s ease-in-out infinite;
+}
+/* The girl is drawn scaled: her ahoge sways around its own root (bottom middle of its box). */
+.girl__ahoge-g {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
   animation: pet-sway 4.2s ease-in-out infinite;
 }
 .pet--still *,
@@ -3033,6 +3285,19 @@ kbd {
 .petdlg__name {
   align-items: flex-end;
   margin-top: var(--sp-3);
+}
+.petdlg__kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.seg--pets .seg__opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 12px 2px 6px;
 }
 .petdlg__field {
   display: flex;

@@ -1,25 +1,15 @@
 /**
- * The pet (DESIGN.md 3.6): an original round creature whose sprout is a pair of clock hands.
- * 6 stages (egg → legend) × 5 moods, plus a static 「がんばる」 pose for Focus.
+ * The pet (DESIGN.md 3.6): an original round creature whose sprout is a pair of clock hands, or an
+ * original chibi girl (Girl.tsx). 6 stages (egg → legend) × 5 moods, plus a static 「がんばる」 pose for Focus.
  * Motion (bob, blink, sway) stops when the user or the system asks for reduced motion (app.css).
  */
 import { useId } from 'react';
+import type { PetKind } from '../../db/types';
 import type { Mood } from './pet';
+import { Girl, GIRL_SCALE, GIRL_SHADOW } from './Girl';
+import { Bow, CX, Drop, EGG, G, r1, Sparkle } from './spriteParts';
 
-const G = 106; // ground line
-const CX = 60;
 const RADIUS = [0, 20, 25, 29, 33, 36];
-
-const r1 = (n: number) => Math.round(n * 10) / 10;
-
-function Sparkle({ x, y, s, className = 'pet__spark' }: { x: number; y: number; s: number; className?: string }) {
-  const [a, b, c, d] = [r1(y - s), r1(x + s), r1(y + s), r1(x - s)];
-  return <path className={className} d={`M${x} ${a}Q${x} ${y} ${b} ${y}Q${x} ${y} ${x} ${c}Q${x} ${y} ${d} ${y}Q${x} ${y} ${x} ${a}Z`} />;
-}
-
-function Drop({ x, y, s }: { x: number; y: number; s: number }) {
-  return <path className="pet__drop" d={`M${r1(x)} ${r1(y - s * 1.7)}Q${r1(x + s)} ${r1(y - s * 0.2)} ${r1(x + s)} ${r1(y + s * 0.2)}A${r1(s)} ${r1(s)} 0 0 1 ${r1(x - s)} ${r1(y + s * 0.2)}Q${r1(x - s)} ${r1(y - s * 0.2)} ${r1(x)} ${r1(y - s * 1.7)}Z`} />;
-}
 
 /** A leaf at the tip of a hand, pointing the way the hand points. */
 function Leaf({ from, to }: { from: [number, number]; to: [number, number] }) {
@@ -29,9 +19,7 @@ function Leaf({ from, to }: { from: [number, number]; to: [number, number] }) {
   return <ellipse className="pet__leaf" cx={x} cy={y} rx={5.5} ry={3} transform={`rotate(${r1((ang * 180) / Math.PI)} ${x} ${y})`} />;
 }
 
-const EGG = `M60 ${G - 64}C77 ${G - 64} 86 ${G - 38} 86 ${G - 24}C86 ${G - 9} 75 ${G} 60 ${G}C45 ${G} 34 ${G - 9} 34 ${G - 24}C34 ${G - 38} 43 ${G - 64} 60 ${G - 64}Z`;
-
-function Egg({ mood, crack, uid }: { mood: Mood; crack: boolean; uid: string }) {
+function Egg({ mood, crack, uid, kind }: { mood: Mood; crack: boolean; uid: string; kind: PetKind }) {
   const tilt = mood === 'sad' || mood === 'sick';
   const zig = Array.from({ length: 9 }, (_, i) => `${i ? 'L' : 'M'}${34 + i * 6.5} ${G - (i % 2 ? 35 : 30)}`).join('');
   return (
@@ -41,12 +29,25 @@ function Egg({ mood, crack, uid }: { mood: Mood; crack: boolean; uid: string }) 
           <path d={EGG} />
         </clipPath>
         <path className="pet__body" fill={`url(#${uid}g)`} d={EGG} />
-        <g clipPath={`url(#${uid}c)`}>
-          <path className="pet__band" d={zig} />
-          <circle className="pet__spot" cx="50" cy={G - 48} r="3" />
-          <circle className="pet__spot" cx="71" cy={G - 14} r="4" />
-          <circle className="pet__spot" cx="72" cy={G - 47} r="2" />
-        </g>
+        {kind === 'girl' ? (
+          <>
+            <g clipPath={`url(#${uid}c)`}>
+              <path className="girl__egg-band" d={`M30 ${G - 31}Q60 ${G - 25} 90 ${G - 31}`} />
+              <circle className="girl__egg-dot" cx="48" cy={G - 50} r="2.6" />
+              <circle className="girl__egg-dot" cx="71" cy={G - 46} r="2" />
+              <circle className="girl__egg-dot" cx="52" cy={G - 12} r="2.4" />
+              <circle className="girl__egg-dot" cx="73" cy={G - 15} r="2" />
+            </g>
+            <Bow x={60} y={G - 28} />
+          </>
+        ) : (
+          <g clipPath={`url(#${uid}c)`}>
+            <path className="pet__band" d={zig} />
+            <circle className="pet__spot" cx="50" cy={G - 48} r="3" />
+            <circle className="pet__spot" cx="71" cy={G - 14} r="4" />
+            <circle className="pet__spot" cx="72" cy={G - 47} r="2" />
+          </g>
+        )}
         {crack && <path className="pet__crack" d={`M46 ${G - 54}L51 ${G - 47}L47 ${G - 42}L53 ${G - 37}`} />}
       </g>
       {mood === 'happy' && (
@@ -229,6 +230,8 @@ function Creature({ stage, mood, focus, uid }: { stage: number; mood: Mood; focu
 }
 
 export interface PetSpriteProps {
+  /** The look (default: the round creature). */
+  kind?: PetKind;
   stage: number;
   mood: Mood;
   size?: number;
@@ -241,16 +244,17 @@ export interface PetSpriteProps {
   className?: string;
 }
 
-export function PetSprite({ stage, mood, size = 64, pose, crack = false, label, className = '' }: PetSpriteProps) {
+export function PetSprite({ kind = 'tama', stage, mood, size = 64, pose, crack = false, label, className = '' }: PetSpriteProps) {
   const uid = `pet${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const s = Math.max(0, Math.min(5, Math.round(stage)));
   const r = RADIUS[s] || 24;
+  const shadow = s > 0 && kind === 'girl' ? GIRL_SHADOW * GIRL_SCALE[s] : r * 0.95;
   return (
     <svg
       viewBox="0 0 120 120"
       width={size}
       height={size}
-      className={`pet pet--s${s} pet--${mood}${pose ? ' pet--still' : ''} ${className}`.trim()}
+      className={`pet pet--${kind} pet--s${s} pet--${mood}${pose ? ' pet--still' : ''} ${className}`.trim()}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
@@ -262,8 +266,16 @@ export function PetSprite({ stage, mood, size = 64, pose, crack = false, label, 
           <stop offset="1" className="pet__lo" />
         </radialGradient>
       </defs>
-      <ellipse className="pet__shadow" cx={CX} cy={G + 2} rx={r * 0.95} ry={3.2} />
-      <g className="pet__bob">{s === 0 ? <Egg mood={mood} crack={crack} uid={uid} /> : <Creature stage={s} mood={mood} focus={pose === 'focus'} uid={uid} />}</g>
+      <ellipse className="pet__shadow" cx={CX} cy={G + 2} rx={r1(shadow)} ry={3.2} />
+      <g className="pet__bob">
+        {s === 0 ? (
+          <Egg mood={mood} crack={crack} uid={uid} kind={kind} />
+        ) : kind === 'girl' ? (
+          <Girl stage={s} mood={mood} focus={pose === 'focus'} uid={uid} />
+        ) : (
+          <Creature stage={s} mood={mood} focus={pose === 'focus'} uid={uid} />
+        )}
+      </g>
     </svg>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { updatePet, updateSettings, useSettings } from '../../db/settings';
-import { DEFAULT_PET_NAME, PENALTY_RATE } from '../pet/pet';
+import { DEFAULT_PET_NAMES, KIND_LABEL, PENALTY_RATE, PET_KINDS } from '../pet/pet';
 import type { Settings } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
 import { playAlarm, setVolume, unlockAudio } from '../../adapters/audio';
@@ -30,7 +30,7 @@ function InstallRow() {
 type Pending = Extract<Awaited<ReturnType<typeof readBackupFile>>, { backup: unknown }>;
 
 /** The pet's name: saved on Enter or when leaving the field (empty = the default name). */
-function PetNameField({ name }: { name: string }) {
+function PetNameField({ name, placeholder }: { name: string; placeholder: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft !== null && draft.trim() !== name) void updatePet({ name: draft.trim() });
@@ -42,7 +42,7 @@ function PetNameField({ name }: { name: string }) {
       <input
         className="input"
         maxLength={20}
-        placeholder={DEFAULT_PET_NAME}
+        placeholder={placeholder}
         value={draft ?? name}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
@@ -275,7 +275,11 @@ export function SettingsDialog() {
         </label>
         {s.pet.enabled && (
           <>
-            <PetNameField name={s.pet.name} />
+            <div className="field">
+              <span>見た目</span>
+              <Seg label="見た目" value={s.pet.kind} onChange={(kind) => void updatePet({ kind })} options={PET_KINDS.map((k) => [k, KIND_LABEL[k]])} />
+            </div>
+            <PetNameField name={s.pet.name} placeholder={DEFAULT_PET_NAMES[s.pet.kind]} />
             <div className="grid4">
               <label className="num-field">
                 <span>集中の目標(分/日)</span>

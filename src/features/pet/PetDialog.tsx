@@ -6,13 +6,14 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { addPlay, deletePlay, restorePlay } from '../../db/actions';
 import { updatePet } from '../../db/settings';
-import type { PlaySession } from '../../db/types';
+import type { PetKind, PlaySession } from '../../db/types';
 import { Icon } from '../../design/Icon';
 import { useModalDialog } from '../../design/useModalDialog';
+import { Seg } from '../../design/Seg';
 import { keyToDay } from '../../lib/recurrence';
 import { fmtClock, fmtMinutes, MIN } from '../../lib/time';
 import { useUI } from '../../store/ui';
-import { type DayLedger, EARN_CAP, EARN_PER_HOUR, GOAL_BONUS, MOOD_LABEL, PENALTY_RATE, type PetState, STAGES, STREAK_BONUS, STREAK_CAP } from './pet';
+import { type DayLedger, EARN_CAP, EARN_PER_HOUR, GOAL_BONUS, KIND_LABEL, MOOD_LABEL, PENALTY_RATE, PET_KINDS, type PetState, STAGES, STREAK_BONUS, STREAK_CAP } from './pet';
 import { isHatching, XpBar } from './PetCard';
 import { PetSprite } from './PetSprite';
 import { startPlay } from './play';
@@ -74,7 +75,8 @@ export function PetDialog() {
     const btn = r.next ? playsRef.current?.querySelector<HTMLButtonElement>(`[data-play="${r.next}"]`) : null;
     (btn ?? minRef.current)?.focus();
   }, [plays]);
-  const needsName = !!pet && pet.state.stage >= 1 && !pet.settings.name;
+  // Just hatched and still unnamed: ask once it hatches, not forever (the default name is fine too).
+  const needsName = !!pet && pet.state.stage === 1 && !pet.settings.name;
   // Each opening starts fresh: the stored name, no old message. A just-hatched pet asks for a name.
   useEffect(() => {
     if (open) setName(storedName);
@@ -102,6 +104,12 @@ export function PetDialog() {
     if (n === settings.name) return;
     await updatePet({ name: n });
     setLast({ message: n ? `名前を「${n}」にしました` : '名前をもとに戻しました' });
+  };
+
+  const changeKind = async (kind: PetKind) => {
+    if (kind === settings.kind) return;
+    await updatePet({ kind });
+    setLast({ message: `見た目を「${KIND_LABEL[kind]}」にしました` });
   };
 
   const record = async (e: FormEvent) => {
@@ -144,7 +152,7 @@ export function PetDialog() {
       </header>
 
       <div className="petdlg__hero">
-        <PetSprite stage={state.stage} mood={state.mood} size={128} crack={isHatching(state)} label={`${pet.name}(${stageName}・${MOOD_LABEL[state.mood]})`} />
+        <PetSprite kind={settings.kind} stage={state.stage} mood={state.mood} size={128} crack={isHatching(state)} label={`${pet.name}(${stageName}・${MOOD_LABEL[state.mood]})`} />
         <div className="petdlg__who">
           <p>
             <strong>{stageName}</strong>・{MOOD_LABEL[state.mood]}
@@ -170,6 +178,23 @@ export function PetDialog() {
         </label>
         <button className="btn">名前を保存</button>
       </form>
+
+      <div className="petdlg__kind">
+        <span className="small muted">見た目</span>
+        <Seg
+          label="見た目"
+          className="seg--pets"
+          value={settings.kind}
+          onChange={(kind) => void changeKind(kind)}
+          options={PET_KINDS.map((k) => [
+            k,
+            <>
+              <PetSprite kind={k} stage={state.stage} mood={state.mood} size={36} className="pet--still" />
+              {KIND_LABEL[k]}
+            </>,
+          ])}
+        />
+      </div>
 
       <section>
         <h3>今日</h3>
