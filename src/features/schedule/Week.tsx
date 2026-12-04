@@ -362,7 +362,7 @@ export function Week({ now, timers }: { now: number; timers: Timer[] }) {
             className="week__grid"
             ref={gridRef}
             role="list"
-            aria-label="週の予定。矢印キーで選択、Shift+上下で時刻、Shift+左右で日を移動、Alt+上下で長さ変更、Enterで名前変更、Rで繰り返し、Eで延長、Deleteで削除"
+            aria-label="週の予定。矢印キーで選択、Shift+上下で時刻、Shift+左右で日を移動、Alt+上下で長さ変更、Enterで名前変更、Spaceでタイマー開始、Hで固定切替、Rで繰り返し、Eで延長、Deleteで削除"
             tabIndex={0}
             onPointerDown={onGridPointerDown}
             onPointerMove={onPointerMove}
@@ -466,6 +466,18 @@ export function Week({ now, timers }: { now: number; timers: Timer[] }) {
                     <div className="block__actions" onPointerDown={(ev) => ev.stopPropagation()}>
                       <button className="btn btn--icon btn--tiny" onClick={() => setRepeatFor(repeatFor === b.id ? null : b.id)} aria-label="繰り返し (R)" aria-haspopup="menu" aria-expanded={repeatFor === b.id} title="繰り返し (R)">
                         <Icon name="repeat" size={12} />
+                      </button>
+                      <button
+                        className="btn btn--icon btn--tiny"
+                        onClick={async () => {
+                          await toggleBlockKind(b.id);
+                          offerApplyToFollowing(b);
+                        }}
+                        aria-label={b.kind === 'hard' ? '固定を解除 (H)' : '固定にする (H)'}
+                        aria-pressed={b.kind === 'hard'}
+                        title="固定の切替 (H)"
+                      >
+                        <Icon name="lock" size={12} />
                       </button>
                       <button
                         className="btn btn--icon btn--tiny"

@@ -148,6 +148,24 @@ describe('calendar cancellations', () => {
     expect((await db.blocks.toArray()).filter((b) => b.title === '朝会')).toHaveLength(3);
   });
 
+  it('a cancelled series also removes its coming overrides; undo restores everything', async () => {
+    await importEvents(
+      parseICS(
+        ev([
+          'BEGIN:VEVENT', 'UID:s3@example', 'SUMMARY:朝会', `DTSTART:${stamp(tomorrow + 9 * HOUR)}`, `DTEND:${stamp(tomorrow + 9.5 * HOUR)}`, 'RRULE:FREQ=DAILY;COUNT=4', 'END:VEVENT',
+          'BEGIN:VEVENT', 'UID:s3@example', 'SUMMARY:朝会(変更)', `RECURRENCE-ID:${day2(9)}`, `DTSTART:${day2(11)}`, `DTEND:${day2(11.5)}`, 'END:VEVENT',
+        ]),
+      ),
+    );
+    expect(await db.blocks.count()).toBe(4);
+    const r = await importEvents(parseICS(ev(['BEGIN:VEVENT', 'UID:s3@example', 'STATUS:CANCELLED', `DTSTART:${stamp(tomorrow + 9 * HOUR)}`, 'END:VEVENT'])));
+    expect(r.report.removed).toBe(2);
+    expect(await db.blocks.count()).toBe(0);
+    await undo();
+    expect(await db.blocks.count()).toBe(4);
+    expect(await db.recurrences.count()).toBe(1);
+  });
+
   it('a cancelled series removes the series and its coming occurrences', async () => {
     await importEvents(parseICS(cal('会議')));
     const r = await importEvents(parseICS(ev(['BEGIN:VEVENT', 'UID:series@example', 'STATUS:CANCELLED', `DTSTART:${stamp(tomorrow + 9 * HOUR)}`, 'END:VEVENT'])));

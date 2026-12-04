@@ -11,7 +11,7 @@ import { TaskEditor } from './TaskEditor';
 import { placeTaskToday } from '../schedule/placeToday';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
-import { startCountdown } from '../timer/controls';
+import { startCountdown, togglePause } from '../timer/controls';
 import { TASK_MIME } from '../schedule/Timeline';
 import { ParsedChips } from '../palette/ParsedChips';
 import { useSettings } from '../../db/settings';
@@ -28,7 +28,14 @@ function fmtDeadline(t: number): string {
   return `${y}${d.getMonth() + 1}/${d.getDate()} ${fmtClock(t)}`;
 }
 
-function TaskItem({ task, factor }: { task: Task; factor: number }) {
+/** ▶ on a task: pause/resume its unfinished timer if there is one, else start a new one. */
+async function startForTask(task: Task) {
+  const existing = await db.timers.filter((t) => t.taskId === task.id && t.state !== 'done').first();
+  if (existing) await togglePause(existing);
+  else await startCountdown(task.title, task.estimateMin, { taskId: task.id });
+}
+
+function TaskItem({ task, factor, running, onDelete }: { task: Task; factor: number; running: boolean; onDelete: (t: Task) => void }) {
   const [editing, setEditing] = useState(false);
   // After the editor closes, keyboard focus returns to the task (not <body>).
   const titleRef = useRef<HTMLButtonElement>(null);
@@ -59,6 +66,7 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
   const dueSoon = task.deadline != null && !done && task.deadline - Date.now() < 24 * HOUR;
   return (
     <li
+      data-task={task.id}
       className={`task ${done ? 'task--done' : ''}`}
       draggable={!done}
       onDragStart={(e) => {
@@ -104,8 +112,13 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
         </span>
       </div>
       {!done && (
-        <button className="btn btn--icon btn--ghost" onClick={() => startCountdown(task.title, task.estimateMin, { taskId: task.id })} aria-label={`${task.title} のタイマーを開始`} title="タイマー開始">
-          <Icon name="play" size={14} />
+        <button
+          className="btn btn--icon btn--ghost"
+          onClick={() => void startForTask(task)}
+          aria-label={running ? `${task.title} のタイマーを一時停止` : `${task.title} のタイマーを開始`}
+          title={running ? 'タイマーを一時停止' : 'タイマー開始'}
+        >
+          <Icon name={running ? 'pause' : 'play'} size={14} />
         </button>
       )}
       {task.status === 'inbox' && (
@@ -118,10 +131,7 @@ function TaskItem({ task, factor }: { task: Task; factor: number }) {
       </button>
       <button
         className="btn btn--icon btn--ghost task__del"
-        onClick={async () => {
-          const entry = await deleteTask(task.id);
-          undoToast(`「${task.title}」を削除しました`, entry);
-        }}
+        onClick={() => onDelete(task)}
         aria-label={`${task.title} を削除`}
       >
         <Icon name="trash" size={14} />
@@ -187,6 +197,20 @@ export function Inbox() {
   const sessions = useLiveQuery(() => (settings.autoCorrect ? db.sessions.filter((x) => !!x.taskId).toArray() : []), [settings.autoCorrect]);
   const factors = useMemo(() => (sessions && settings.autoCorrect ? computeFactors(tasks, sessions) : null), [tasks, sessions, settings.autoCorrect]);
   const factorOf = (t: Task) => (factors ? factorFor(factors, t) : 1);
+  const runningTaskIds = useLiveQuery(async () => new Set((await db.timers.where('state').equals('running').toArray()).filter((t) => t.taskId).map((t) => t.taskId!)), []) ?? new Set<string>();
+
+  /** Delete, then keep keyboard users in place: the next task in the same list, else the input. */
+  const removeTask = async (t: Task) => {
+    const list = t.status === 'inbox' ? open : t.status === 'planned' ? planned : done.slice(0, 30);
+    const i = list.findIndex((x) => x.id === t.id);
+    const nb = list[i + 1] ?? list[i - 1];
+    const entry = await deleteTask(t.id);
+    undoToast(`「${t.title}」を削除しました`, entry);
+    requestAnimationFrame(() =>
+      ((nb && document.querySelector<HTMLElement>(`[data-task="${nb.id}"] .task__title--btn`)) || document.getElementById('quickadd'))?.focus(),
+    );
+  };
+  const item = (t: Task) => <TaskItem key={t.id} task={t} factor={factorOf(t)} running={runningTaskIds.has(t.id)} onDelete={(x) => void removeTask(x)} />;
 
   return (
     <aside className="inbox card" aria-label="Inbox">
@@ -199,17 +223,13 @@ export function Inbox() {
       ) : (
         <>
           <ul className="tasks">
-            {open.map((t) => (
-              <TaskItem key={t.id} task={t} factor={factorOf(t)} />
-            ))}
+            {open.map(item)}
           </ul>
           {planned.length > 0 && (
             <>
               <h3 className="subhead">配置済み</h3>
               <ul className="tasks">
-                {planned.map((t) => (
-                  <TaskItem key={t.id} task={t} factor={factorOf(t)} />
-                ))}
+                {planned.map(item)}
               </ul>
             </>
           )}
@@ -222,9 +242,7 @@ export function Inbox() {
           </button>
           {showDone && (
             <ul className="tasks">
-              {done.slice(0, 30).map((t) => (
-                <TaskItem key={t.id} task={t} factor={factorOf(t)} />
-              ))}
+              {done.slice(0, 30).map(item)}
             </ul>
           )}
         </>

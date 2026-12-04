@@ -134,6 +134,10 @@ export async function importEvents(parsed: ParseResult, now = Date.now()) {
         await db.recurrences.delete(rec.id);
         report.removed++;
       }
+      // Imported overrides are standalone blocks (icsUid `${uid}#date`): coming ones go too.
+      const ovs = await db.blocks.where('icsUid').startsWith(`${c.uid}#`).filter((b) => b.start >= dayStart(now)).toArray();
+      for (const b of ovs) await db.blocks.delete(b.id);
+      report.removed += ovs.length;
     }
     // Occurrences for the coming weeks, inside the same undo step.
     await ensureOccurrences(regenFrom, addDays(dayStart(now), 56));

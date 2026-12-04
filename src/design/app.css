@@ -1734,6 +1734,11 @@ kbd {
   top: auto;
   bottom: 2px;
 }
+/* A short Week block: center the actions instead of stretching them off the bottom edge. */
+.block--week.block--short .block__actions {
+  top: 50%;
+  bottom: auto;
+}
 .week .nowline::before {
   left: -5px;
 }

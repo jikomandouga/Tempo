@@ -59,6 +59,14 @@ export function Presets() {
     setBusyState(v);
   };
   const renameBtns = useRef(new Map<string, HTMLButtonElement>());
+  const sectionRef = useRef<HTMLElement>(null);
+  /** Delete, then focus the neighbor's rename button (or the panel when none remain). */
+  const removeAndRefocus = async (p: TimerPreset) => {
+    const i = presets.findIndex((x) => x.id === p.id);
+    const nb = presets[i + 1] ?? presets[i - 1];
+    await removePreset(p);
+    requestAnimationFrame(() => ((nb && renameBtns.current.get(nb.id)) || sectionRef.current)?.focus());
+  };
 
   const endRename = (id: string, via: 'enter' | 'escape' | 'blur') => {
     // Only close this preset's editor (a blur may finish after another preset's editor opened).
@@ -100,7 +108,7 @@ export function Presets() {
     });
 
   return (
-    <section className="card presets" aria-label="保存したタイマー">
+    <section ref={sectionRef} className="card presets" aria-label="保存したタイマー" tabIndex={-1}>
       <h2 className="card__title">
         <Icon name="bookmark" size={14} /> 保存したタイマー <span className="count">{presets.length}</span>
       </h2>
@@ -143,7 +151,7 @@ export function Presets() {
                 >
                   <Icon name="pencil" size={12} />
                 </button>
-                <button className="btn btn--ghost btn--icon btn--tiny preset__tool" onClick={() => removePreset(p)} aria-label={`${p.name} を削除`}>
+                <button className="btn btn--ghost btn--icon btn--tiny preset__tool" onClick={() => void removeAndRefocus(p)} aria-label={`${p.name} を削除`}>
                   <Icon name="trash" size={12} />
                 </button>
                 <button
