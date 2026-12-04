@@ -78,6 +78,21 @@ export function livePlayMs(t: Timer, now: number): number {
   return t.purpose === 'play' && t.state !== 'done' ? activeSoFar(t, now) : 0;
 }
 
+/**
+ * Focus of the work steps being timed now that started in [from, to), on the clock's minute as the
+ * pet counts it, so other totals of today's focus (today's progress, the evening look-back) agree with it.
+ */
+export function liveFocusIn(timers: Timer[], now: number, from: number, to: number): number {
+  const minute = Math.floor(now / MIN) * MIN;
+  let ms = 0;
+  for (const t of timers) {
+    const f = liveFocusMs(t, minute);
+    const start = t.stepStartedAt ?? minute - f;
+    if (f > 0 && start >= from && start < to) ms += f;
+  }
+  return ms;
+}
+
 /** Focus and game time per local day (by start), including what is being timed right now. */
 export function tally(
   sessions: (Pick<TimerSession, 'start' | 'activeMs'> & { idleMs?: number })[],

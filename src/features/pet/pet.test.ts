@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PetSettings, Timer } from '../../db/types';
 import { MIN } from '../../lib/time';
 import { countdown, pause, pomodoro, stopwatch } from '../timer/engine';
-import { allowanceMin, bornKey, computePet, MAX_DAYS, tally, type Usage } from './pet';
+import { allowanceMin, bornKey, computePet, liveFocusIn, MAX_DAYS, tally, type Usage } from './pet';
 import { shiftKey } from '../../lib/recurrence';
 
 // 2026-11-30 is a Monday; "now" is Wednesday 2026-12-02 15:00 local time.
@@ -170,6 +170,17 @@ describe('tally', () => {
     // 20 + 25 logged, 50 running, 20 paused; the break and the finished timer add nothing.
     expect(today.focusMs).toBe((20 + 25 + 50 + 20) * MIN);
     expect(today.playMs).toBe((15 + 10) * MIN);
+  });
+
+  it('liveFocusIn: work being timed now, on the clock minute, only when it started in the range', () => {
+    const d0 = new Date(2026, 11, 2).getTime();
+    const d1 = new Date(2026, 11, 3).getTime();
+    const work = countdown('作業', 50 * MIN, NOW - 10.5 * MIN);
+    const game: Timer = { ...countdown('ゲーム', 30 * MIN, NOW - 10 * MIN), purpose: 'play' };
+    const sinceYesterday = stopwatch('夜から', new Date(2026, 11, 1, 23).getTime());
+    // 15:00:40 counts as 15:00, like the pet: 10.5 minutes of work; game time and yesterday's step add nothing.
+    expect(liveFocusIn([work, game, sinceYesterday], NOW + 40_000, d0, d1)).toBe(10.5 * MIN);
+    expect(liveFocusIn([sinceYesterday], NOW, new Date(2026, 11, 1).getTime(), d0)).toBe(16 * 60 * MIN);
   });
 
   it('subtracts idle time already excluded from a running step', () => {

@@ -11,6 +11,7 @@ import { useModalDialog } from '../../design/useModalDialog';
 import { addDays, atMinute, dayStart, fmtClock, fmtDay, fmtMinutes, MIN } from '../../lib/time';
 import { useUI } from '../../store/ui';
 import { computeFactors, factorFor, MIN_SAMPLES } from './estimate';
+import { liveFocusIn } from '../pet/pet';
 import { usePet } from '../pet/usePet';
 import { planSchedule } from './planner';
 
@@ -59,7 +60,7 @@ export function Shutdown() {
   const d1 = addDays(d0, 1);
   const data = useLiveQuery(async () => {
     if (!open) return null;
-    const [blocks, tasks, allSessions] = await Promise.all([db.blocks.where('start').between(d0, d1, true, false).toArray(), db.tasks.toArray(), db.sessions.toArray()]);
+    const [blocks, tasks, allSessions, timers] = await Promise.all([db.blocks.where('start').between(d0, d1, true, false).toArray(), db.tasks.toArray(), db.sessions.toArray(), db.timers.toArray()]);
     const sessions = allSessions.filter((x) => x.start >= d0 && x.start < d1);
     const todayTaskIds = new Set(blocks.filter((b) => b.taskId).map((b) => b.taskId!));
     // Tasks moved to tomorrow from here are shown as 予定済み only while that later block exists;
@@ -81,7 +82,8 @@ export function Shutdown() {
       done: [...tracked.filter((t) => t.status === 'done'), ...doneToday],
       open: planned.filter((t) => t.status !== 'done' && !next.has(t.id)),
       moved: tracked.filter((t) => t.status !== 'done' && next.has(t.id)).map((t) => ({ t, at: next.get(t.id)! })),
-      focusMin: sessions.reduce((a, s) => a + Math.max(0, s.activeMs - (s.idleMs ?? 0)), 0) / MIN,
+      focusMs: sessions.reduce((a, s) => a + Math.max(0, s.activeMs - (s.idleMs ?? 0)), 0),
+      timers,
       spent,
       factors: computeFactors(tasks, allSessions),
     };
@@ -140,7 +142,7 @@ export function Shutdown() {
                 <strong className="tnum">{data.done.length}</strong> 件完了
               </span>
               <span>
-                集中 <strong className="tnum">{fmtMinutes(data.focusMin)}</strong>
+                集中 <strong className="tnum">{fmtMinutes(Math.floor((data.focusMs + liveFocusIn(data.timers, Date.now(), d0, d1)) / MIN))}</strong>
               </span>
             </p>
             {pet && (

@@ -141,3 +141,13 @@ test('Focus: the pet keeps you company while working, not while playing', async 
   await expect(page.locator('.focus__step')).toHaveText('今日のゲーム残り');
   await expect(page.locator('.focus__pet')).toHaveCount(0);
 });
+
+test('Today progress counts the running timer the same way as the pet', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-03T09:00:00+09:00') });
+  await page.goto('/');
+  await page.getByRole('button', { name: '25分', exact: true }).click();
+  await page.clock.fastForward('10:30');
+  // Whole minutes on the clock's minute (the timer started a moment after 9:00), nothing logged yet.
+  await expect(page.getByRole('region', { name: 'ペット' }).locator('dd').first()).toHaveText('9分 / 2時間');
+  await expect(page.getByRole('region', { name: '今日の進捗' }).locator('dd').nth(1)).toHaveText('9分');
+});
