@@ -3,10 +3,25 @@ import type { Timer } from '../../db/types';
 import { Icon } from '../../design/Icon';
 import { useUI } from '../../store/ui';
 import { Ring } from '../timer/Ring';
-import { progress } from '../timer/engine';
+import { currentStep, progress } from '../timer/engine';
 import { dismissTimer, primaryTimer, startPomodoro, togglePause } from '../timer/controls';
 import { Presets, usePresets } from '../timer/Presets';
 import { LabelEdit, LapList, stepInfo, stepTone, TimeEdit, timeText, TimerControls } from '../timer/TimerPanel';
+import { usePet } from '../pet/usePet';
+import { PetSprite } from '../pet/PetSprite';
+import { isPlay } from '../pet/play';
+
+/** The pet keeps you company while you work (static: nothing moves in Focus). Not during games or breaks. */
+function FocusPet({ t }: { t: Timer }) {
+  const pet = usePet();
+  if (!pet || t.state === 'done' || isPlay(t) || currentStep(t)?.kind === 'break') return null;
+  return (
+    <p className="focus__pet small muted">
+      <PetSprite stage={pet.state.stage} mood={pet.state.mood} pose="focus" size={48} />
+      <span>{pet.name}もいっしょにがんばっています</span>
+    </p>
+  );
+}
 
 /** Screen Wake Lock, re-acquired when the tab becomes visible again. */
 function useWakeLock(enabled: boolean) {
@@ -165,7 +180,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
       const el = document.activeElement as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
-      if (useUI.getState().paletteOpen || useUI.getState().settingsOpen || useUI.getState().shutdownOpen) return;
+      if (useUI.getState().paletteOpen || useUI.getState().settingsOpen || useUI.getState().shutdownOpen || useUI.getState().petOpen) return;
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && timers.length > 1) {
         e.preventDefault();
         const i = Math.max(0, timers.findIndex((x) => x.id === tid));
@@ -213,6 +228,7 @@ export function Focus({ timers, now }: { timers: Timer[]; now: number }) {
             </Ring>
             <LabelEdit t={t} as="h1" className="focus__label" />
             <TimerControls t={t} size="lg" />
+            <FocusPet t={t} />
             <LapList laps={t.laps} />
           </div>
         ) : (

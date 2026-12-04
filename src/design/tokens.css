@@ -66,6 +66,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    --pet-stem-theme: #cfcaff;
     color-scheme: dark;
     --bg: #0d0f13;
     --bg-glow: rgba(124, 92, 246, 0.12);
@@ -100,6 +101,7 @@
 }
 
 :root[data-theme='dark'] {
+  --pet-stem-theme: #cfcaff;
   color-scheme: dark;
   --bg: #0d0f13;
   --bg-glow: rgba(124, 92, 246, 0.12);

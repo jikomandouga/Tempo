@@ -5,6 +5,7 @@ import { initInstall, promptInstall } from './adapters/install';
 import { toast } from './store/toast';
 import App from './App';
 import { ErrorBoundary } from './design/ErrorBoundary';
+import { PetProvider } from './features/pet/usePet';
 import { watchStorageErrors } from './db/storageErrors';
 import './design/tokens.css';
 import './design/app.css';
@@ -34,7 +35,9 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('demo')) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <PetProvider>
+        <App />
+      </PetProvider>
     </ErrorBoundary>
   </StrictMode>,
 );

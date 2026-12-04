@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { updateSettings, useSettings } from '../../db/settings';
+import { updatePet, updateSettings, useSettings } from '../../db/settings';
+import { DEFAULT_PET_NAME, PENALTY_RATE } from '../pet/pet';
 import type { Settings } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
 import { playAlarm, setVolume, unlockAudio } from '../../adapters/audio';
@@ -27,6 +28,31 @@ function InstallRow() {
 }
 
 type Pending = Extract<Awaited<ReturnType<typeof readBackupFile>>, { backup: unknown }>;
+
+/** The pet's name: saved on Enter or when leaving the field (empty = the default name). */
+function PetNameField({ name }: { name: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft.trim() !== name) void updatePet({ name: draft.trim() });
+    setDraft(null);
+  };
+  return (
+    <label className="num-field">
+      <span>名前</span>
+      <input
+        className="input"
+        maxLength={20}
+        placeholder={DEFAULT_PET_NAME}
+        value={draft ?? name}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit();
+        }}
+      />
+    </label>
+  );
+}
 
 function DataSection({ lastBackupAt, open }: { lastBackupAt?: number; open: boolean }) {
   const icsRef = useRef<HTMLInputElement>(null);
@@ -136,7 +162,7 @@ function DataSection({ lastBackupAt, open }: { lastBackupAt?: number; open: bool
           <strong id="restore-title">このバックアップで置き換えますか?</strong>
           <p id="restore-desc" className="small">
             {pending.backup.exportedAt ? `${fmtDay(pending.backup.exportedAt)} ${fmtClock(pending.backup.exportedAt)} 時点:` : ''}
-            タスク{pending.summary.tasks}件・予定{pending.summary.blocks}件・繰り返し{pending.summary.recurrences}件・記録{pending.summary.sessions}件・保存したタイマー{pending.summary.presets}件。
+            タスク{pending.summary.tasks}件・予定{pending.summary.blocks}件・繰り返し{pending.summary.recurrences}件・記録{pending.summary.sessions}件・保存したタイマー{pending.summary.presets}件{pending.summary.plays > 0 && `・ゲーム記録${pending.summary.plays}件`}。
             <br />
             <strong>今のデータはすべて置き換わり、元に戻せません。</strong>必要なら先に「保存」で今のデータを残してください。
           </p>
@@ -239,6 +265,47 @@ export function SettingsDialog() {
           <input type="checkbox" checked={s.pomodoro.autoAdvance} onChange={(e) => pomo({ autoAdvance: e.target.checked })} />
           次のステップへ自動で進む
         </label>
+      </section>
+
+      <section>
+        <h3>ペットとゲーム時間</h3>
+        <label className="check-field">
+          <input type="checkbox" checked={s.pet.enabled} onChange={(e) => void updatePet({ enabled: e.target.checked })} />
+          ペットを育てる(集中するとXPがたまり、ゲームのしすぎで減ります)
+        </label>
+        {s.pet.enabled && (
+          <>
+            <PetNameField name={s.pet.name} />
+            <div className="grid4">
+              <label className="num-field">
+                <span>集中の目標(分/日)</span>
+                <NumInput className="input tnum" min={10} max={720} value={s.pet.goalMin} onCommit={(v) => void updatePet({ goalMin: v })} />
+              </label>
+              <label className="num-field">
+                <span>ゲームの上限(分/日)</span>
+                <NumInput className="input tnum" min={0} max={720} value={s.pet.budgetMin} onCommit={(v) => void updatePet({ budgetMin: v })} />
+              </label>
+            </div>
+            <label className="check-field">
+              <input type="checkbox" checked={s.pet.earn} onChange={(e) => void updatePet({ earn: e.target.checked })} />
+              集中1時間ごとに、その日のゲームの上限を +10分(最大 +60分)
+            </label>
+            <div className="field">
+              <span>罰の強さ</span>
+              <Seg
+                label="罰の強さ"
+                value={s.pet.penalty}
+                onChange={(penalty) => void updatePet({ penalty })}
+                options={[
+                  ['gentle', 'やさしい'],
+                  ['normal', 'ふつう'],
+                  ['strict', 'きびしい'],
+                ]}
+              />
+            </div>
+            <p className="note small">上限を超えたゲーム1分ごとに {PENALTY_RATE[s.pet.penalty]} XP 減ります。ゲーム時間は 🎮 タイマーか、ペットの画面から記録します。</p>
+          </>
+        )}
       </section>
 
       <section>

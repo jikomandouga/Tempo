@@ -5,7 +5,8 @@
 import { db } from '../db/db';
 import { updateSettings } from '../db/settings';
 import { addTimers } from '../db/actions';
-import type { Block, Task, TimerSession } from '../db/types';
+import type { Block, PlaySession, Task, TimerSession } from '../db/types';
+import { dateKey } from '../lib/recurrence';
 import { DEFAULT_SETTINGS } from '../db/settings';
 import { useUI, type View } from '../store/ui';
 import { timerFromSpec } from '../features/timer/engine';
@@ -59,6 +60,13 @@ export async function seedDemo(params: URLSearchParams) {
   await db.blocks.bulkPut(blocks);
   await db.tasks.bulkPut(tasks);
   await db.sessions.bulkPut(sessions);
+  // The pet (DESIGN.md 3.6): born with the first demo session; one evening over the game limit.
+  const plays: PlaySession[] = [
+    { id: 'demo-p1', start: day - 24 * H + 20 * H, end: day - 24 * H + 21.5 * H, activeMs: 90 * 60_000, source: 'timer' },
+    { id: 'demo-p2', start: day + 12.5 * H, end: day + 12.5 * H + 20 * 60_000, activeMs: 20 * 60_000, source: 'manual' },
+  ];
+  await db.plays.bulkPut(plays);
+  await updateSettings({ pet: { ...DEFAULT_SETTINGS.pet, name: 'ちくたま', born: dateKey(day - 10 * 24 * H), seenStage: 2 } });
 
   const pomo = timerFromSpec({ type: 'pomodoro', label: '企画書ドラフト' }, now - 9 * 60_000 - 23_000, DEFAULT_SETTINGS.pomodoro, {});
   const cd = timerFromSpec({ type: 'countdown', label: 'お湯', minutes: 4 }, now - 60_000, DEFAULT_SETTINGS.pomodoro, {});

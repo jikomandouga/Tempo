@@ -34,3 +34,16 @@ for (const view of ['Today', 'Week', 'Focus', 'Insights']) {
     expect(await unnamed(page)).toEqual([]);
   });
 }
+
+test('pet dialog: every control is named and nothing overflows at 375px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  await page.getByRole('region', { name: 'ペット' }).getByRole('button', { name: /のようすを見る/ }).click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole('button', { name: '記録', exact: true }).click(); // a record row with its delete button
+  await expect(dlg.getByRole('list', { name: '今日のゲーム記録' })).toBeVisible();
+  expect(await unnamed(page)).toEqual([]);
+  expect(await dlg.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await overflowX(page)).toBeLessThanOrEqual(0);
+});

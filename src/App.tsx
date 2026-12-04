@@ -28,6 +28,8 @@ import { useNow, useTimerRuntime, useTimers } from './features/timer/runtime';
 import { timeText, TimerPanel } from './features/timer/TimerPanel';
 import { useUI } from './store/ui';
 import { dayStart } from './lib/time';
+import { PetCard } from './features/pet/PetCard';
+import { PetDialog } from './features/pet/PetDialog';
 
 const isTyping = (el: Element | null) =>
   !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el as HTMLElement).isContentEditable);
@@ -44,14 +46,14 @@ function useGlobalShortcuts(primaryId?: string) {
       }
       // Global undo/redo — text fields keep their own native undo; dialogs block it.
       if (mod && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
-        if (e.isComposing || isTyping(document.activeElement) || ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen) return;
+        if (e.isComposing || isTyping(document.activeElement) || ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen || ui.petOpen) return;
         e.preventDefault();
         if (e.key.toLowerCase() === 'y' || e.shiftKey) void redoWithToast();
         else void undoWithToast();
         return;
       }
       if (e.isComposing || mod || e.altKey) return;
-      if (ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen || isTyping(document.activeElement)) return;
+      if (ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen || ui.petOpen || isTyping(document.activeElement)) return;
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         if (ui.view !== 'today' && ui.view !== 'week') ui.setView('today');
@@ -138,7 +140,7 @@ export default function App() {
       const ui = useUI.getState();
       if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       // Dialogs and the palette own the keyboard; Space on a control activates that control.
-      if (ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen) return;
+      if (ui.paletteOpen || ui.settingsOpen || ui.shutdownOpen || ui.petOpen) return;
       if (isTyping(el) || el instanceof HTMLButtonElement || el?.tagName === 'A' || el?.tagName === 'SUMMARY' || el?.tagName === 'SELECT') return;
       e.preventDefault();
       void togglePause(primary);
@@ -226,6 +228,7 @@ export default function App() {
           <Timeline now={now} timers={list} />
           <div className="side">
             <TimerPanel timers={list} now={now} />
+            <PetCard />
             <DaySummary now={now} />
           </div>
         </main>
@@ -255,6 +258,7 @@ export default function App() {
       <Palette />
       <SettingsDialog />
       <Shutdown />
+      <PetDialog />
       <Toasts />
     </div>
   );

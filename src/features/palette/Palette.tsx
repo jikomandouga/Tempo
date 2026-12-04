@@ -13,6 +13,7 @@ import * as C from '../timer/controls';
 import { specTitle } from '../timer/engine';
 import { usePresets } from '../timer/Presets';
 import { ParsedChips } from './ParsedChips';
+import { startPlay } from '../pet/play';
 
 interface Command {
   id: string;
@@ -97,6 +98,21 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       { id: 'pomo', label: 'ポモドーロを開始', keywords: 'pomodoro タイマー 集中', run: () => C.startPomodoro() },
       { id: 'sw', label: 'ストップウォッチを開始', keywords: 'stopwatch 計測', run: () => C.startStopwatch() },
       ...[5, 15, 25, 50].map((m) => ({ id: `cd${m}`, label: `${m}分タイマーを開始`, keywords: 'countdown タイマー', run: () => C.startCountdown('', m) })),
+      ...(settings.pet.enabled
+        ? [
+            { id: 'play', label: '🎮 ゲームを始める(今日の残り時間を計る)', keywords: 'game ゲーム 遊ぶ play', run: () => startPlay() },
+            {
+              id: 'play-log',
+              label: 'ゲーム時間を記録…',
+              keywords: 'game ゲーム 記録 あとから 手入力',
+              run: () => {
+                ui.setPetOpen(true);
+                requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('pet-record-min')?.focus()));
+              },
+            },
+            { id: 'pet', label: 'ペットを見る', keywords: 'pet ペット 育成 xp ごほうび 成長', run: () => ui.setPetOpen(true) },
+          ]
+        : []),
       { id: 'today', label: 'Today を表示', keywords: 'today 今日 タイムライン', run: () => (ui.setView('today'), ui.setDay(Date.now())) },
       { id: 'week', label: 'Week を表示', hint: 'W', keywords: 'week 週 カレンダー', run: () => ui.setView('week') },
       { id: 'focus', label: 'Focus モードへ', hint: 'F', keywords: 'focus 集中', run: () => ui.setView('focus') },

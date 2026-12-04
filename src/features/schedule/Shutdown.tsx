@@ -11,6 +11,7 @@ import { useModalDialog } from '../../design/useModalDialog';
 import { addDays, atMinute, dayStart, fmtClock, fmtDay, fmtMinutes, MIN } from '../../lib/time';
 import { useUI } from '../../store/ui';
 import { computeFactors, factorFor, MIN_SAMPLES } from './estimate';
+import { usePet } from '../pet/usePet';
 import { planSchedule } from './planner';
 
 /** First free slot tomorrow (work hours, around fixed blocks) for this task. */
@@ -52,6 +53,7 @@ export function Shutdown() {
   }, [open]);
 
   useModalDialog(ref, open);
+  const pet = usePet();
 
   const d0 = dayStart(Date.now());
   const d1 = addDays(d0, 1);
@@ -141,6 +143,12 @@ export function Shutdown() {
                 集中 <strong className="tnum">{fmtMinutes(data.focusMin)}</strong>
               </span>
             </p>
+            {pet && (
+              <p className="shutdown__pet small tnum">
+                今日の{pet.name}:<strong>{pet.state.today.delta >= 0 ? '+' : '−'}{Math.abs(pet.state.today.delta)} XP</strong>(集中 {fmtMinutes(pet.state.today.focusMin)}・ゲーム{' '}
+                {fmtMinutes(pet.state.today.playMin)} / 上限 {fmtMinutes(pet.state.today.allowanceMin)})
+              </p>
+            )}
             {data.done.length > 0 && (
               <ul className="shutdown__list">
                 {data.done.map((t) => (

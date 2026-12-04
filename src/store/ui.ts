@@ -10,6 +10,7 @@ interface UIState {
   paletteOpen: boolean;
   settingsOpen: boolean;
   shutdownOpen: boolean;
+  petOpen: boolean;
   selectedBlockId?: string;
   editingBlockId?: string;
   focusTimerId?: string;
@@ -19,6 +20,7 @@ interface UIState {
   setPalette: (open: boolean) => void;
   setSettings: (open: boolean) => void;
   setShutdown: (open: boolean) => void;
+  setPetOpen: (open: boolean) => void;
   selectBlock: (id?: string) => void;
   editBlock: (id?: string) => void;
   setFocusTimer: (id?: string) => void;
@@ -49,6 +51,7 @@ export const useUI = create<UIState>((set) => ({
   paletteOpen: false,
   settingsOpen: false,
   shutdownOpen: false,
+  petOpen: false,
   focusTimerId: readBigTimer(),
   setView: (view) => set({ view }),
   setDay: (d) => set({ day: dayStart(d), selectedBlockId: undefined, editingBlockId: undefined }),
@@ -64,6 +67,7 @@ export const useUI = create<UIState>((set) => ({
   setPalette: (paletteOpen) => set({ paletteOpen }),
   setSettings: (settingsOpen) => set({ settingsOpen }),
   setShutdown: (shutdownOpen) => set({ shutdownOpen }),
+  setPetOpen: (petOpen) => set({ petOpen }),
   selectBlock: (selectedBlockId) => set({ selectedBlockId }),
   // Starting an edit selects the block; ending one (undefined) leaves the selection alone,
   // so a blur caused by clicking another block doesn't override that new selection.
