@@ -185,7 +185,7 @@ function DataSection({ lastBackupAt, open }: { lastBackupAt?: number; open: bool
           <strong id="restore-title">このバックアップで置き換えますか?</strong>
           <p id="restore-desc" className="small">
             {pending.backup.exportedAt ? `${fmtDay(pending.backup.exportedAt)} ${fmtClock(pending.backup.exportedAt)} 時点:` : ''}
-            タスク{pending.summary.tasks}件・予定{pending.summary.blocks}件・繰り返し{pending.summary.recurrences}件・記録{pending.summary.sessions}件・保存したタイマー{pending.summary.presets}件{pending.summary.plays > 0 && `・ゲーム記録${pending.summary.plays}件`}。
+            タスク{pending.summary.tasks}件・予定{pending.summary.blocks}件・繰り返し{pending.summary.recurrences}件・記録{pending.summary.sessions}件・保存したタイマー{pending.summary.presets}件{pending.summary.plays > 0 && `・ゲーム記録${pending.summary.plays}件`}{pending.summary.rewards > 0 && `・ごほうび${pending.summary.rewards}件`}{pending.summary.redemptions > 0 && `・交換の記録${pending.summary.redemptions}件`}。
             <br />
             <strong>今のデータはすべて置き換わり、元に戻せません。</strong>必要なら先に「保存」で今のデータを残してください。
           </p>

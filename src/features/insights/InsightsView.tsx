@@ -7,16 +7,26 @@ import { Icon } from '../../design/Icon';
 import { Seg } from '../../design/Seg';
 import { addDays, dayStart, fmtDay, fmtMinutes } from '../../lib/time';
 import { toast } from '../../store/toast';
+import { dateKey } from '../../lib/recurrence';
+import { usePet } from '../pet/usePet';
 import { computeFactors, factorFor, MIN_SAMPLES } from '../schedule/estimate';
 import type { EnergySpan } from '../schedule/planner';
 import { dailyFocus, estimateRows, hourlyFocus, LEARN_MIN_DAYS, LEARN_MIN_SESSIONS, learnEnergy } from './insights';
 
-type Bar = { key: string; label: string; value: number; tip: string; muted?: boolean };
+/** `warn`: a day over a limit (drawn in the warning color; its tip says so in words too). */
+type Bar = { key: string; label: string; value: number; tip: string; muted?: boolean; warn?: boolean };
 
-/** Round up to a readable axis maximum (minutes). */
+/** Round up to a readable axis maximum (minutes). No 90 or 180: their labels (and halves) don't fit the gutter. */
 function niceMax(v: number): number {
-  const steps = [15, 30, 60, 90, 120, 180, 240, 360, 480, 600, 720];
+  const steps = [15, 30, 60, 120, 240, 360, 480, 600, 720];
   return steps.find((s) => s >= v) ?? Math.ceil(v / 120) * 120;
+}
+
+/** Round up to 1, 2 or 5 × a power of ten (plain numbers such as XP). */
+export function niceNum(v: number): number {
+  const x = Math.max(10, v); // at least 10, so the halfway tick is a whole number
+  const p = 10 ** Math.floor(Math.log10(x));
+  return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= x) ?? 10 * p;
 }
 
 /**
@@ -24,16 +34,19 @@ function niceMax(v: number): number {
  * Thin bars with 2px gaps, rounded data end anchored on the baseline, recessive grid,
  * a hover/focus tooltip per bar, and a table view for screen readers / exact values.
  */
-function BarChart({ bars, labelEvery, caption }: { bars: Bar[]; labelEvery: number; caption: string }) {
+function BarChart({ bars, labelEvery, caption, unit = 'min' }: { bars: Bar[]; labelEvery: number; caption: string; unit?: 'min' | 'xp' }) {
   const [hover, setHover] = useState<number | null>(null);
-  const max = niceMax(Math.max(1, ...bars.map((b) => b.value)));
+  const top = Math.max(1, ...bars.map((b) => b.value));
+  const max = unit === 'min' ? niceMax(top) : niceNum(top);
+  // The title names the unit for XP; the axis shows plain numbers (they must fit the 44px gutter).
+  const fmt = unit === 'min' ? fmtMinutes : (v: number) => String(v);
   const h = bars[hover ?? -1];
   return (
     <figure className="chart">
       <div className="chart__plot" onPointerLeave={() => setHover(null)}>
         <div className="chart__grid" aria-hidden="true">
-          <span>{fmtMinutes(max)}</span>
-          <span>{fmtMinutes(max / 2)}</span>
+          <span>{fmt(max)}</span>
+          <span>{fmt(max / 2)}</span>
           <span>0</span>
         </div>
         <div className="chart__bars" role="img" aria-label={`${caption}(詳しい値は下の表)`}>
@@ -44,7 +57,7 @@ function BarChart({ bars, labelEvery, caption }: { bars: Bar[]; labelEvery: numb
               onPointerEnter={() => setHover(i)}
               aria-hidden="true"
             >
-              <span className={`chart__bar ${b.muted ? 'is-muted' : ''}`} style={{ height: `${(b.value / max) * 100}%` }} />
+              <span className={`chart__bar ${b.muted ? 'is-muted' : ''} ${b.warn ? 'is-warn' : ''}`} style={{ height: `${(b.value / max) * 100}%` }} />
             </div>
           ))}
         </div>
@@ -115,6 +128,73 @@ function EnergyTicks() {
 }
 
 const PERIODS = [7, 30, 90] as const;
+
+const shortLabel = (day: number, period: number) => (period === 7 ? fmtDay(day).replace(/^\d+月/, '') : `${new Date(day).getMonth() + 1}/${new Date(day).getDate()}`);
+
+/** Game time and XP per day (when the pet is on), from the pet's own ledger: the same numbers it uses. */
+function PetCharts({ days, period }: { days: number[]; period: number }) {
+  const pet = usePet();
+  if (!pet) return null;
+  const byKey = new Map(pet.state.ledger.map((d) => [d.key, d]));
+  const rows = days.map((day) => ({ day, d: byKey.get(dateKey(day)) }));
+  const labelEvery = period === 7 ? 1 : period === 30 ? 5 : 14;
+  const anyPlay = rows.some((r) => (r.d?.playMin ?? 0) > 0);
+  const overDays = rows.filter((r) => (r.d?.overMin ?? 0) > 0).length;
+  const unborn = 'まだ生まれていません';
+  return (
+    <>
+      <section className="card insights__card">
+        <h2 className="card__title">日ごとのゲーム時間</h2>
+        {!anyPlay ? (
+          <p className="muted small">この期間のゲーム時間の記録はありません。</p>
+        ) : (
+          <>
+            <p className="small">
+              上限を超えた日:<strong className="tnum">{overDays}日</strong>
+              {overDays > 0 && (
+                <span className="chart__key">
+                  <span className="chart__swatch is-warn" aria-hidden="true" />
+                  上限超過
+                </span>
+              )}
+            </p>
+            <BarChart
+              caption="日ごとのゲーム時間"
+              labelEvery={labelEvery}
+              bars={rows.map(({ day, d }) => ({
+                key: String(day),
+                label: shortLabel(day, period),
+                value: d?.playMin ?? 0,
+                muted: !d,
+                warn: !!d && d.overMin > 0,
+                tip: !d ? unborn : `${fmtMinutes(d.playMin)} / 上限 ${fmtMinutes(d.allowanceMin)}${d.overMin > 0 ? `・⚠ 上限超過 ${fmtMinutes(d.overMin)}` : ''}`,
+              }))}
+            />
+          </>
+        )}
+      </section>
+
+      <section className="card insights__card">
+        <h2 className="card__title">{pet.name}の XP の推移</h2>
+        <p className="small">
+          いまは <strong className="tnum">{pet.state.xp} XP</strong>(棒はその日の終わりの XP)
+        </p>
+        <BarChart
+          caption={`${pet.name}の XP の推移`}
+          unit="xp"
+          labelEvery={labelEvery}
+          bars={rows.map(({ day, d }) => ({
+            key: String(day),
+            label: shortLabel(day, period),
+            value: d?.xp ?? 0,
+            muted: !d,
+            tip: !d ? unborn : `${d.xp} XP(${d.delta >= 0 ? '+' : '−'}${Math.abs(d.delta)})`,
+          }))}
+        />
+      </section>
+    </>
+  );
+}
 
 /** Hour ticks + 高/中/低 legend under the energy strips (shown whether or not there is a suggestion). */
 function EnergyLegend() {
@@ -227,6 +307,8 @@ export function Insights({ now }: { now: number }) {
           />
         )}
       </section>
+
+      <PetCharts days={view.daily.map((d) => d.day)} period={period} />
 
       <section className="card insights__card">
         <h2 className="card__title">時間帯ごとの集中</h2>

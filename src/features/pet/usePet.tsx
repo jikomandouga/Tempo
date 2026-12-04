@@ -6,12 +6,13 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
-import { ensurePetBorn, markStageSeen, normalizeSettings } from '../../db/settings';
-import type { PetSettings, PlaySession, Timer } from '../../db/types';
+import { claimBadges, ensurePetBorn, markStageSeen, normalizeSettings } from '../../db/settings';
+import type { PetSettings, PetSkin, PlaySession, Timer } from '../../db/types';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import { dayStart, MIN } from '../../lib/time';
-import { computePet, type PetState, petName, STAGES, tally } from './pet';
+import { computePet, type PetState, petName, shownSkin, STAGES, tally } from './pet';
+import { type Badge, badgesFor } from './badges';
 import { bornMs, readPetRecords } from './data';
 import { useGameDetect } from './detect';
 import { type DetectedGame, livePlays, useDetect } from './detectStore';
@@ -28,6 +29,9 @@ export interface PetView {
   leftMs: number;
   /** The PC game Tempo Watch sees running now. */
   detected: DetectedGame | null;
+  /** The look to draw (the chosen skin, or the default while it is locked). */
+  skin: PetSkin;
+  badges: Badge[];
 }
 
 const PetCtx = createContext<PetView | null>(null);
@@ -79,6 +83,8 @@ export function PetProvider({ children }: { children: ReactNode }) {
       // `usage` already counts the open game timer's live time.
       leftMs: state.today.allowanceMin * MIN - (usage.get(state.today.key)?.playMs ?? 0),
       detected,
+      skin: shownSkin(pet.skin, state.stage),
+      badges: badgesFor(state),
     };
     // `key` stands for pet + workDays (new objects on every settings read).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,6 +114,28 @@ export function PetProvider({ children }: { children: ReactNode }) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reached, seen]);
+
+  // New badges: one toast for all of them (claimBadges lets only one tab win). Its own key, so it
+  // never replaces a stage toast shown at the same time.
+  const earnedIds = view ? view.badges.filter((b) => b.earned).map((b) => b.id).join(',') : '';
+  const seenBadges = pet?.seenBadges.join(',') ?? '';
+  useEffect(() => {
+    if (!view) return;
+    const fresh = view.badges.filter((b) => b.earned && !view.settings.seenBadges.includes(b.id));
+    if (!fresh.length) return;
+    void claimBadges(fresh.map((b) => b.id)).then((ids) => {
+      const got = fresh.filter((b) => ids.includes(b.id));
+      if (!got.length) return;
+      toast({
+        message: got.length === 1 ? `${got[0].icon} バッジ「${got[0].name}」をもらいました` : `🎖️ バッジを${got.length}個もらいました(${got.map((b) => b.name).join('、')})`,
+        tone: 'success',
+        key: 'badge',
+        ttl: 12_000,
+        action: { label: '見に行く', run: () => useUI.getState().setPetOpen(true) },
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [earnedIds, seenBadges]);
 
   return <PetCtx.Provider value={view}>{children}</PetCtx.Provider>;
 }

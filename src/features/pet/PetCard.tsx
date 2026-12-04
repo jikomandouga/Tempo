@@ -34,7 +34,7 @@ export function PetCard() {
   return (
     <section className="card petcard" aria-label="ペット">
       <button type="button" className="petcard__main" onClick={() => openPet(true)} aria-label={`${name}(${stageName}・${MOOD_LABEL[state.mood]}、${state.xp} XP)のようすを見る`}>
-        <PetSprite kind={settings.kind} stage={state.stage} mood={state.mood} size={60} crack={isHatching(state)} />
+        <PetSprite kind={settings.kind} skin={pet.skin} stage={state.stage} mood={state.mood} size={60} crack={isHatching(state)} />
         <span className="petcard__id">
           <span className="petcard__name">{name}</span>
           <span className="muted small">

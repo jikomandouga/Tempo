@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
-import type { PetSettings, Settings } from './types';
+import type { PetSettings, PetSkin, Settings } from './types';
 import { dateKey, keyToDay } from '../lib/recurrence';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoCorrect: true,
   reminders: { timer5: true, blockSoon: true, hardStart: true },
   idleMin: 15,
-  pet: { enabled: true, kind: 'tama', name: '', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0, detect: false },
+  pet: { enabled: true, kind: 'tama', name: '', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0, detect: false, skin: 'default', seenBadges: [] },
 };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -29,6 +29,8 @@ const intIn = (v: unknown, lo: number, hi: number, fallback: number) => (isNum(v
 /** A real calendar date, not before the app existed (XP replays every day since: no endless loops). */
 const isBirthday = (v: unknown): v is string =>
   typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2020-01-01' && dateKey(keyToDay(v)) === v;
+
+const SKIN_IDS: PetSkin[] = ['default', 'sakura', 'mint', 'yozora', 'kin'];
 
 /** Pet settings from storage or a backup: every field checked (it drives XP for months). */
 function normalizePet(raw: Partial<PetSettings> | undefined): PetSettings {
@@ -45,6 +47,8 @@ function normalizePet(raw: Partial<PetSettings> | undefined): PetSettings {
     penalty: p.penalty === 'gentle' || p.penalty === 'normal' || p.penalty === 'strict' ? p.penalty : d.penalty,
     seenStage: intIn(p.seenStage, 0, 5, d.seenStage),
     detect: typeof p.detect === 'boolean' ? p.detect : d.detect,
+    skin: SKIN_IDS.includes(p.skin as PetSkin) ? (p.skin as PetSkin) : d.skin,
+    seenBadges: Array.isArray(p.seenBadges) ? [...new Set(p.seenBadges.filter((b): b is string => typeof b === 'string' && b.length <= 40))].slice(0, 100) : [],
   };
 }
 
@@ -104,6 +108,16 @@ export async function markStageSeen(stage: number): Promise<boolean> {
     if (stage <= cur.pet.seenStage) return false;
     await db.settings.put({ ...cur, pet: normalizePet({ ...cur.pet, seenStage: stage }), id: 'app' });
     return true;
+  });
+}
+
+/** Record badges as announced. Returns only the ones this call claimed (other tabs stay quiet). */
+export async function claimBadges(ids: string[]): Promise<string[]> {
+  return db.transaction('rw', db.settings, async () => {
+    const cur = await getSettings();
+    const fresh = ids.filter((id) => !cur.pet.seenBadges.includes(id));
+    if (fresh.length) await db.settings.put({ ...cur, pet: normalizePet({ ...cur.pet, seenBadges: [...cur.pet.seenBadges, ...fresh] }), id: 'app' });
+    return fresh;
   });
 }
 

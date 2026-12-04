@@ -1,6 +1,6 @@
 /**
  * Dev-only visual check of every pet stage × mood (DESIGN.md 3.6): open `/pet-gallery.html`
- * (`?theme=dark` for dark, `?kind=girl` or `?kind=tama` for one look). Not part of the build
+ * (`?theme=dark` for dark, `?kind=girl` or `?kind=tama` for one look, `?skins=1` for the skins). Not part of the build
  * (only index.html is an entry).
  */
 import { createRoot } from 'react-dom/client';
@@ -8,7 +8,7 @@ import '../design/tokens.css';
 import '../design/app.css';
 import type { PetKind } from '../db/types';
 import { PetSprite } from '../features/pet/PetSprite';
-import { DEFAULT_PET_NAMES, KIND_LABEL, MOOD_LABEL, type Mood, PET_KINDS, STAGES } from '../features/pet/pet';
+import { DEFAULT_PET_NAMES, KIND_LABEL, MOOD_LABEL, type Mood, PET_KINDS, SKINS, STAGES } from '../features/pet/pet';
 
 const moods: Mood[] = ['happy', 'good', 'normal', 'sad', 'sick'];
 const params = new URLSearchParams(location.search);
@@ -16,6 +16,26 @@ const theme = params.get('theme');
 if (theme) document.documentElement.setAttribute('data-theme', theme);
 const only = params.get('kind');
 const kinds = PET_KINDS.filter((k) => !only || k === only);
+const skins = params.has('skins');
+
+function SkinTable({ kind }: { kind: PetKind }) {
+  return (
+    <table style={{ borderCollapse: 'collapse' }}>
+      <tbody>
+        {SKINS.map((sk) => (
+          <tr key={sk.id}>
+            <th style={{ padding: 4, fontSize: 12, textAlign: 'right' }}>{sk.name}</th>
+            {STAGES.map((st, s) => (
+              <td key={st.name} style={{ padding: 2 }}>
+                <PetSprite kind={kind} skin={sk.id} stage={s} mood="happy" size={104} />
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 function Table({ kind }: { kind: PetKind }) {
   return (
@@ -62,7 +82,7 @@ function Gallery() {
           <h2 style={{ fontSize: 14, margin: '4px 0' }}>
             {DEFAULT_PET_NAMES[k]}({KIND_LABEL[k]})
           </h2>
-          <Table kind={k} />
+          {skins ? <SkinTable kind={k} /> : <Table kind={k} />}
         </section>
       ))}
     </main>

@@ -66,6 +66,10 @@ export async function seedDemo(params: URLSearchParams) {
     { id: 'demo-p2', start: day + 12.5 * H, end: day + 12.5 * H + 20 * 60_000, activeMs: 20 * 60_000, source: 'manual' },
   ];
   await db.plays.bulkPut(plays);
+  await db.rewards.bulkPut([
+    { id: 'demo-r1', name: 'コンビニのケーキ', cost: 20, order: 1 },
+    { id: 'demo-r2', name: '映画を観に行く', cost: 120, order: 2 },
+  ]);
   await updateSettings({ pet: { ...DEFAULT_SETTINGS.pet, born: dateKey(day - 10 * 24 * H), seenStage: 2 } });
 
   const pomo = timerFromSpec({ type: 'pomodoro', label: '企画書ドラフト' }, now - 9 * 60_000 - 23_000, DEFAULT_SETTINGS.pomodoro, {});

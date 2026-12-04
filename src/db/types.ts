@@ -145,6 +145,8 @@ export type PenaltyLevel = 'gentle' | 'normal' | 'strict';
 
 /** How the pet looks (DESIGN.md 3.6): the round creature or an anime-style girl. Same rules. */
 export type PetKind = 'tama' | 'girl';
+/** Outfits/colors unlocked as the pet grows (P5). */
+export type PetSkin = 'default' | 'sakura' | 'mint' | 'yozora' | 'kin';
 
 /** The pet that grows with focus (DESIGN.md 3.6). */
 export interface PetSettings {
@@ -165,6 +167,28 @@ export interface PetSettings {
   seenStage: number;
   /** Record PC games automatically through Tempo Watch (DESIGN.md 3.6). */
   detect: boolean;
+  /** Chosen look (falls back to 'default' while locked). */
+  skin: PetSkin;
+  /** Badges already announced (each is celebrated once). */
+  seenBadges: string[];
+}
+
+/** A real-life reward the user set for themselves, bought with coins (P5). */
+export interface Reward {
+  id: ID;
+  name: string;
+  /** Coins, 1..9999. */
+  cost: number;
+  order: number;
+}
+
+/** A reward taken: coins spent. The name and cost are copied (the reward may change later). */
+export interface Redemption {
+  id: ID;
+  rewardId: ID;
+  name: string;
+  cost: number;
+  at: EpochMs;
 }
 
 export interface PomodoroConfig {

@@ -24,7 +24,7 @@ test('the egg hatches after 30 minutes of focus; naming it from the toast', asyn
   const dlg = page.getByRole('dialog'); // named after the pet, so its name changes below
   await expect(dlg).toHaveAccessibleName('ちくたま');
   await expect(dlg).toContainText('名前をつけてあげましょう');
-  const name = dlg.getByLabel('名前');
+  const name = dlg.getByLabel('名前', { exact: true });
   await expect(name).toBeFocused();
   await name.fill('モチ');
   await dlg.getByRole('button', { name: '名前を保存' }).click();

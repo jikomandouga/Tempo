@@ -17,7 +17,7 @@ function FocusPet({ t }: { t: Timer }) {
   if (!pet || t.state === 'done' || isPlay(t) || currentStep(t)?.kind === 'break') return null;
   return (
     <p className="focus__pet small muted">
-      <PetSprite kind={pet.settings.kind} stage={pet.state.stage} mood={pet.state.mood} pose="focus" size={48} />
+      <PetSprite kind={pet.settings.kind} skin={pet.skin} stage={pet.state.stage} mood={pet.state.mood} pose="focus" size={48} />
       <span>{pet.name}もいっしょにがんばっています</span>
     </p>
   );

@@ -4,16 +4,19 @@
  * 元に戻す are shown inside it (toasts behind it can't be seen).
  */
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/db';
 import { addPlay, deletePlay, restorePlay } from '../../db/actions';
 import { updatePet } from '../../db/settings';
-import type { PetKind, PlaySession } from '../../db/types';
+import type { PetKind, PetSkin, PlaySession, Reward } from '../../db/types';
 import { Icon } from '../../design/Icon';
 import { useModalDialog } from '../../design/useModalDialog';
 import { Seg } from '../../design/Seg';
 import { keyToDay } from '../../lib/recurrence';
-import { fmtClock, fmtMinutes, MIN } from '../../lib/time';
+import { dayStart, fmtClock, fmtMinutes, MIN } from '../../lib/time';
 import { useUI } from '../../store/ui';
-import { type DayLedger, EARN_CAP, EARN_PER_HOUR, GOAL_BONUS, KIND_LABEL, MOOD_LABEL, PENALTY_RATE, PET_KINDS, type PetState, STAGES, STREAK_BONUS, STREAK_CAP } from './pet';
+import { COIN_FOCUS_MIN, COIN_GOAL, type DayLedger, EARN_CAP, EARN_PER_HOUR, GOAL_BONUS, KIND_LABEL, MOOD_LABEL, PENALTY_RATE, PET_KINDS, type PetState, SKINS, skinUnlocked, STAGES, STREAK_BONUS, STREAK_CAP } from './pet';
+import { addReward, deleteReward, MAX_COST, MAX_REWARD_NAME, redeem, restoreReward, undoRedeem, updateReward } from './rewards';
 import { isHatching, XpBar } from './PetCard';
 import { PetSprite } from './PetSprite';
 import { startPlay } from './play';
@@ -61,6 +64,11 @@ export function PetDialog() {
   const [last, setLast] = useState<{ message: string; undo?: () => Promise<unknown> } | null>(null);
   const [minText, setMinText] = useState('30');
   const [name, setName] = useState('');
+  const [rwName, setRwName] = useState('');
+  const [rwCost, setRwCost] = useState('30');
+  const [editing, setEditing] = useState<{ id: string; name: string; cost: string } | null>(null);
+  const rewards = useLiveQuery(() => db.rewards.orderBy('order').toArray(), [], [] as Reward[]);
+  const redemptions = useLiveQuery(() => db.redemptions.orderBy('at').reverse().toArray(), [], []);
   useModalDialog(ref, open);
 
   const storedName = pet?.settings.name ?? '';
@@ -80,7 +88,10 @@ export function PetDialog() {
   // Each opening starts fresh: the stored name, no old message. A just-hatched pet asks for a name.
   useEffect(() => {
     if (open) setName(storedName);
-    else setLast(null);
+    else {
+      setLast(null);
+      setEditing(null);
+    }
     if (open && needsName) requestAnimationFrame(() => nameRef.current?.focus());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -110,6 +121,48 @@ export function PetDialog() {
     if (kind === settings.kind) return;
     await updatePet({ kind });
     setLast({ message: `見た目を「${KIND_LABEL[kind]}」にしました` });
+  };
+
+  const changeSkin = async (skin: PetSkin) => {
+    if (skin === pet.skin || !skinUnlocked(skin, state.stage)) return;
+    await updatePet({ skin });
+    setLast({ message: `きせかえを「${SKINS.find((s) => s.id === skin)!.name}」にしました` });
+  };
+
+  const spent = redemptions.reduce((n, r) => n + r.cost, 0);
+  const balance = state.coins - spent;
+  const d0 = dayStart(Date.now());
+  const takenToday = redemptions.filter((r) => r.at >= d0);
+
+  const addRw = async (e: FormEvent) => {
+    e.preventDefault();
+    const r = await addReward(rwName, Number(rwCost));
+    if (!r) return;
+    setRwName('');
+    setLast({ message: `ごほうび「${r.name}」(${r.cost}コイン)を追加しました`, undo: () => deleteReward(r.id) });
+  };
+
+  const saveRw = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    if (await updateReward(editing.id, editing.name, Number(editing.cost))) {
+      setEditing(null);
+      setLast({ message: 'ごほうびを変更しました' });
+    }
+  };
+
+  const removeRw = async (r: Reward) => {
+    const gone = await deleteReward(r.id);
+    if (gone) setLast({ message: `ごほうび「${gone.name}」を削除しました`, undo: () => restoreReward(gone) });
+  };
+
+  const take = async (r: Reward) => {
+    const red = await redeem(r.id, state.coins);
+    if (!red) {
+      setLast({ message: 'コインが足りません' });
+      return;
+    }
+    setLast({ message: `🎁 「${red.name}」と交換しました(−${red.cost}コイン)。楽しんでね!`, undo: () => undoRedeem(red.id) });
   };
 
   const record = async (e: FormEvent) => {
@@ -152,7 +205,7 @@ export function PetDialog() {
       </header>
 
       <div className="petdlg__hero">
-        <PetSprite kind={settings.kind} stage={state.stage} mood={state.mood} size={128} crack={isHatching(state)} label={`${pet.name}(${stageName}・${MOOD_LABEL[state.mood]})`} />
+        <PetSprite kind={settings.kind} skin={pet.skin} stage={state.stage} mood={state.mood} size={128} crack={isHatching(state)} label={`${pet.name}(${stageName}・${MOOD_LABEL[state.mood]})`} />
         <div className="petdlg__who">
           <p>
             <strong>{stageName}</strong>・{MOOD_LABEL[state.mood]}
@@ -195,6 +248,29 @@ export function PetDialog() {
           ])}
         />
       </div>
+
+      {state.stage > 0 && (
+        <div className="petdlg__kind">
+          <span className="small muted">きせかえ</span>
+          <Seg
+            label="きせかえ"
+            className="seg--pets seg--skins"
+            value={pet.skin}
+            onChange={(skin) => void changeSkin(skin)}
+            options={SKINS.map((sk) => {
+              const locked = !skinUnlocked(sk.id, state.stage);
+              return [
+                sk.id,
+                <>
+                  <PetSprite kind={settings.kind} skin={sk.id} stage={state.stage} mood="normal" size={32} className="pet--still" />
+                  {locked ? `🔒 ${sk.name}` : sk.name}
+                </>,
+                locked ? { disabled: true, description: `「${STAGES[sk.stage].name}」に育つと着られます` } : undefined,
+              ];
+            })}
+          />
+        </div>
+      )}
 
       <section>
         <h3>今日</h3>
@@ -248,6 +324,66 @@ export function PetDialog() {
         )}
       </section>
 
+      <section aria-labelledby="pet-rewards">
+        <h3 id="pet-rewards">ごほうび</h3>
+        <p className="small tnum">
+          <strong className={balance < 0 ? 'pet-over' : ''}>🪙 {balance} コイン</strong>
+          <span className="muted">(これまでに {state.coins}・使った {spent})</span>
+        </p>
+        {balance < 0 && <p className="small pet-over">ゲームの時間を超えた日のコインがなくなり、マイナスになっています。集中すると戻ります。</p>}
+        {rewards.length > 0 && (
+          <ul className="petdlg__rewards" aria-label="自分で決めたごほうび">
+            {rewards.map((r) =>
+              editing?.id === r.id ? (
+                <li key={r.id}>
+                  <form className="form-row" onSubmit={(e) => void saveRw(e)}>
+                    <input className="input" required maxLength={MAX_REWARD_NAME} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} aria-label="ごほうびの名前" autoFocus />
+                    <label className="num">
+                      <input className="input tnum" type="number" required min={1} max={MAX_COST} step={1} value={editing.cost} onChange={(e) => setEditing({ ...editing, cost: e.target.value })} aria-label="必要なコイン" />
+                      コイン
+                    </label>
+                    <button className="btn btn--small">保存</button>
+                    <button type="button" className="btn btn--small btn--ghost" onClick={() => setEditing(null)}>
+                      やめる
+                    </button>
+                  </form>
+                </li>
+              ) : (
+                <li key={r.id} className="small">
+                  <span className="petdlg__rw-name">{r.name}</span>
+                  <span className="tnum muted">🪙 {r.cost}</span>
+                  <span className="petdlg__rw-actions">
+                    <button className="btn btn--small btn--primary" disabled={balance < r.cost} onClick={() => void take(r)} aria-label={`「${r.name}」と交換(${r.cost}コイン)`}>
+                      交換
+                    </button>
+                    <button className="btn btn--small btn--ghost" onClick={() => setEditing({ id: r.id, name: r.name, cost: String(r.cost) })} aria-label={`「${r.name}」を編集`}>
+                      編集
+                    </button>
+                    <button className="btn btn--small btn--ghost" onClick={() => void removeRw(r)} aria-label={`「${r.name}」を削除`}>
+                      <Icon name="trash" size={12} />
+                    </button>
+                  </span>
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+        <form className="form-row" onSubmit={(e) => void addRw(e)}>
+          <input className="input" required maxLength={MAX_REWARD_NAME} placeholder="例:ケーキ、映画" value={rwName} onChange={(e) => setRwName(e.target.value)} aria-label="新しいごほうびの名前" />
+          <label className="num">
+            <input className="input tnum" type="number" required min={1} max={MAX_COST} step={1} value={rwCost} onChange={(e) => setRwCost(e.target.value)} aria-label="新しいごほうびに必要なコイン" />
+            コイン
+          </label>
+          <button className="btn">ごほうびを追加</button>
+        </form>
+        {takenToday.length > 0 && (
+          <p className="small tnum">今日の交換:{takenToday.map((r) => `${r.name}(−${r.cost})`).join('、')}</p>
+        )}
+        <p className="small muted">
+          集中{COIN_FOCUS_MIN}分で1コイン、目標達成で +{COIN_GOAL}。ゲームの時間を超えた日はもらえません。
+        </p>
+      </section>
+
       <div className="shutdown__status small" role="status" aria-live="polite">
         {last && (
           <>
@@ -260,6 +396,26 @@ export function PetDialog() {
           </>
         )}
       </div>
+
+      <section aria-labelledby="pet-badges">
+        <h3 id="pet-badges">
+          バッジ <span className="small muted tnum">{pet.badges.filter((b) => b.earned).length} / {pet.badges.length}</span>
+        </h3>
+        <ul className="petdlg__badges">
+          {pet.badges.map((b) => (
+            <li key={b.id} className={b.earned ? 'is-earned' : 'is-locked'}>
+              <span className="petdlg__badge-icon" aria-hidden="true">
+                {b.earned ? b.icon : '🔒'}
+              </span>
+              <span className="petdlg__badge-name">
+                {b.name}
+                <span className="sr-only">{b.earned ? '(獲得)' : '(まだ)'}</span>
+              </span>
+              <span className="small muted">{b.earned ? (b.on ? `${shortDay(b.on)}に獲得` : '獲得') : b.hint}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section>
         <h3>この7日間</h3>

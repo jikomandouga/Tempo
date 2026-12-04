@@ -4,7 +4,7 @@
  * Motion (bob, blink, sway) stops when the user or the system asks for reduced motion (app.css).
  */
 import { useId } from 'react';
-import type { PetKind } from '../../db/types';
+import type { PetKind, PetSkin } from '../../db/types';
 import type { Mood } from './pet';
 import { Girl, GIRL_SCALE, GIRL_SHADOW } from './Girl';
 import { Bow, CX, Drop, EGG, G, r1, Sparkle } from './spriteParts';
@@ -232,6 +232,8 @@ function Creature({ stage, mood, focus, uid }: { stage: number; mood: Mood; focu
 export interface PetSpriteProps {
   /** The look (default: the round creature). */
   kind?: PetKind;
+  /** Unlocked look (P5); the egg and a sick pet keep their own colors. */
+  skin?: PetSkin;
   stage: number;
   mood: Mood;
   size?: number;
@@ -244,7 +246,7 @@ export interface PetSpriteProps {
   className?: string;
 }
 
-export function PetSprite({ kind = 'tama', stage, mood, size = 64, pose, crack = false, label, className = '' }: PetSpriteProps) {
+export function PetSprite({ kind = 'tama', skin = 'default', stage, mood, size = 64, pose, crack = false, label, className = '' }: PetSpriteProps) {
   const uid = `pet${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const s = Math.max(0, Math.min(5, Math.round(stage)));
   const r = RADIUS[s] || 24;
@@ -254,7 +256,7 @@ export function PetSprite({ kind = 'tama', stage, mood, size = 64, pose, crack =
       viewBox="0 0 120 120"
       width={size}
       height={size}
-      className={`pet pet--${kind} pet--s${s} pet--${mood}${pose ? ' pet--still' : ''} ${className}`.trim()}
+      className={`pet pet--${kind} pet--s${s} pet--${mood}${skin !== 'default' ? ` pet--skin-${skin}` : ''}${pose ? ' pet--still' : ''} ${className}`.trim()}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

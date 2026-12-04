@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { PetSettings, Timer } from '../../db/types';
 import { MIN } from '../../lib/time';
 import { countdown, pause, pomodoro, stopwatch } from '../timer/engine';
-import { allowanceMin, bornKey, computePet, liveFocusIn, MAX_DAYS, petName, tally, type Usage } from './pet';
+import { allowanceMin, bornKey, coinsFor, computePet, liveFocusIn, MAX_DAYS, petName, shownSkin, skinUnlocked, tally, type Usage } from './pet';
+import { badgesFor } from './badges';
 import { shiftKey } from '../../lib/recurrence';
 
 // 2026-11-30 is a Monday; "now" is Wednesday 2026-12-02 15:00 local time.
 const NOW = new Date(2026, 11, 2, 15).getTime();
 const WORK = [1, 2, 3, 4, 5];
-const base: PetSettings = { enabled: true, kind: 'tama', name: '', born: '2026-11-30', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0, detect: false };
+const base: PetSettings = { enabled: true, kind: 'tama', name: '', born: '2026-11-30', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0, detect: false, skin: 'default', seenBadges: [] };
 const pet = (p: Partial<PetSettings> = {}): PetSettings => ({ ...base, ...p });
 /** Usage per day key: [focus minutes, game minutes]. */
 const U = (days: Record<string, [number, number]>) =>
@@ -194,5 +195,63 @@ describe('tally', () => {
   it('subtracts idle time already excluded from a running step', () => {
     const t: Timer = { ...stopwatch('作業', NOW - 30 * MIN), idleSpans: [[NOW - 20 * MIN, NOW - 10 * MIN]] };
     expect(tally([], [], [t], NOW).get('2026-12-02')?.focusMs).toBe(20 * MIN);
+  });
+});
+
+describe('coins, skins and badges (P5)', () => {
+  it('coins: 1 per 10 min of focus, +5 for the goal, none on an overtime day', () => {
+    expect(coinsFor(125, true, 0)).toBe(17);
+    expect(coinsFor(9, false, 0)).toBe(0);
+    expect(coinsFor(200, true, 1)).toBe(0);
+    const s = computePet(pet(), WORK, U({ '2026-11-30': [130, 0], '2026-12-01': [60, 200], '2026-12-02': [35, 0] }), NOW);
+    expect(s.ledger.map((d) => d.coins)).toEqual([18, 0, 3]);
+    expect(s.coins).toBe(21);
+  });
+
+  it('skins unlock with the shown stage (never relock) and fall back to the default while locked', () => {
+    expect(skinUnlocked('default', 0)).toBe(true);
+    expect(skinUnlocked('sakura', 1)).toBe(false);
+    expect(skinUnlocked('sakura', 2)).toBe(true);
+    expect(skinUnlocked('kin', 5)).toBe(true);
+    expect(shownSkin('mint', 2)).toBe('default');
+    expect(shownSkin('mint', 3)).toBe('mint');
+    // A penalty lowers XP, but the announced stage (seenStage) keeps the skin.
+    const s = computePet(pet({ seenStage: 3 }), WORK, U({ '2026-11-30': [0, 300] }), NOW);
+    expect(s.stage).toBe(3);
+    expect(skinUnlocked('mint', s.stage)).toBe(true);
+  });
+
+  it('badges: earned on the first day they are met, locked ones keep their hint', () => {
+    const s = computePet(pet(), WORK, U({ '2026-11-30': [130, 0], '2026-12-01': [125, 0], '2026-12-02': [125, 0] }), NOW);
+    const b = Object.fromEntries(badgesFor(s).map((x) => [x.id, x]));
+    expect(b['first-focus'].on).toBe('2026-11-30');
+    expect(b['hatched'].on).toBe('2026-11-30');
+    expect(b['goal-1'].on).toBe('2026-11-30');
+    expect(b['streak-3'].on).toBe('2026-12-02');
+    expect(b['goal-10'].earned).toBe(false);
+    expect(b['goal-10'].hint).toMatch(/10日/);
+    expect(b['legend'].earned).toBe(false);
+  });
+
+  it('a stage badge held from before counts without a day', () => {
+    const s = computePet(pet({ seenStage: 5 }), WORK, U({}), NOW);
+    const legend = badgesFor(s).find((x) => x.id === 'legend')!;
+    expect(legend.earned).toBe(true);
+    expect(legend.on).toBeUndefined();
+  });
+
+  it('guard week: 7 finished days without overtime and with some play; today never counts', () => {
+    const at = new Date(2026, 11, 10, 12).getTime();
+    const days: Record<string, [number, number]> = {};
+    for (let d = 1; d <= 9; d++) days[`2026-12-0${d}`] = [0, d === 4 ? 30 : 0];
+    const guard = (u: Record<string, [number, number]>, born = '2026-12-01') =>
+      badgesFor(computePet(pet({ born }), WORK, U(u), at)).find((x) => x.id === 'guard-week')!;
+    expect(guard(days).on).toBe('2026-12-07');
+    // No game at all: nothing was guarded.
+    expect(guard({}).earned).toBe(false);
+    // Overtime on day 5 breaks every window that holds it; 6..9 + today is not 7 finished days.
+    expect(guard({ ...days, '2026-12-05': [0, 200] }).earned).toBe(false);
+    // Only 6 finished days since birth (today is the 7th): not yet.
+    expect(guard(days, '2026-12-04').earned).toBe(false);
   });
 });

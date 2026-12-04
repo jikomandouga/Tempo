@@ -4,7 +4,7 @@
  * deleting records, or changing the settings, always gives a consistent answer. Only the highest
  * stage already announced is stored (settings.pet.seenStage), so the pet never shrinks.
  */
-import type { PenaltyLevel, PetKind, PetSettings, PlaySession, Timer, TimerSession } from '../../db/types';
+import type { PenaltyLevel, PetKind, PetSettings, PetSkin, PlaySession, Timer, TimerSession } from '../../db/types';
 import { idleWithin } from '../../db/idle';
 import { elapsedMs } from '../timer/engine';
 import { dateKey, keyToDay, shiftKey } from '../../lib/recurrence';
@@ -36,6 +36,23 @@ export const EARN_CAP = 60;
 export const PENALTY_RATE: Record<PenaltyLevel, number> = { gentle: 1, normal: 2, strict: 4 };
 /** With no allowance at all, this much overtime makes the pet sick. */
 export const SICK_OVER_NO_BUDGET = 15;
+/** Coins (real rewards, P5): 1 per COIN_FOCUS_MIN of focus, +COIN_GOAL for the goal; none on a day with overtime. */
+export const COIN_FOCUS_MIN = 10;
+export const COIN_GOAL = 5;
+export const coinsFor = (focusMin: number, goalMet: boolean, overMin: number) => (overMin > 0 ? 0 : Math.floor(focusMin / COIN_FOCUS_MIN) + (goalMet ? COIN_GOAL : 0));
+
+/** Looks unlocked by growing (the shown stage, which never drops, so a skin never locks again). */
+export const SKINS: readonly { id: PetSkin; name: string; stage: number }[] = [
+  { id: 'default', name: 'いつもの', stage: 0 },
+  { id: 'sakura', name: 'さくら', stage: 2 },
+  { id: 'mint', name: 'ミント', stage: 3 },
+  { id: 'yozora', name: 'よぞら', stage: 4 },
+  { id: 'kin', name: 'きんいろ', stage: 5 },
+];
+export const skinUnlocked = (skin: PetSkin, stage: number) => stage >= (SKINS.find((s) => s.id === skin)?.stage ?? Infinity);
+/** The look to draw: the chosen one, or the default while it is locked. */
+export const shownSkin = (skin: PetSkin, stage: number): PetSkin => (skinUnlocked(skin, stage) ? skin : 'default');
+
 /** Focus that makes a day count as a good one (げんき). */
 export const GOOD_FOCUS_MIN = 25;
 
@@ -151,6 +168,8 @@ export interface DayLedger {
   xp: number;
   /** Goal streak after this day. */
   streak: number;
+  /** Coins earned this day. */
+  coins: number;
 }
 
 export interface PetState {
@@ -171,6 +190,10 @@ export interface PetState {
   today: DayLedger;
   /** Up to the last 7 days since birth, oldest first (today last). */
   week: DayLedger[];
+  /** Every day since birth, oldest first (today last). */
+  ledger: DayLedger[];
+  /** Coins earned since birth (spending is subtracted by the caller). */
+  coins: number;
 }
 
 /** At most this many days are replayed (a damaged birthday can never stall the page). */
@@ -214,7 +237,7 @@ export function computePet(pet: PetSettings, workDays: number[], usage: Map<stri
     const before = xp;
     xp = Math.max(0, xp + focusMin + goalXp + streakXp - penaltyXp);
     peak = Math.max(peak, xp);
-    days.push({ key, workday, focusMin, playMin, allowanceMin: allowance, overMin, goalMet, focusXp: focusMin, goalXp, streakXp, penaltyXp, delta: xp - before, xp, streak });
+    days.push({ key, workday, focusMin, playMin, allowanceMin: allowance, overMin, goalMet, focusXp: focusMin, goalXp, streakXp, penaltyXp, delta: xp - before, xp, streak, coins: coinsFor(focusMin, goalMet, overMin) });
   }
 
   const today = days[days.length - 1];
@@ -235,5 +258,5 @@ export function computePet(pet: PetSettings, workDays: number[], usage: Map<stri
   else if (today.goalMet) mood = 'happy';
   else if (today.focusMin >= GOOD_FOCUS_MIN) mood = 'good';
 
-  return { stage, xp, peak, reached, next, stalled: Math.max(0, floor - xp), progress, mood, streak: today.streak, today, week: days.slice(-7) };
+  return { stage, xp, peak, reached, next, stalled: Math.max(0, floor - xp), progress, mood, streak: today.streak, today, week: days.slice(-7), ledger: days, coins: days.reduce((n, d) => n + d.coins, 0) };
 }
