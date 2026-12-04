@@ -15,17 +15,19 @@ import { type CompletedStep, isLoggable } from '../features/timer/engine';
 
 export async function createTask(init: Partial<Task> & { title: string }): Promise<Task> {
   const now = Date.now();
+  const estimateMin = Math.min(24 * 60, Math.max(1, Math.round(init.estimateMin ?? 30)));
   const task: Task = {
     id: newId(),
     tags: [],
     importance: 2,
     energy: 'mid',
-    estimateMin: 30,
-    minChunkMin: 15,
     status: 'inbox',
     createdAt: now,
     updatedAt: now,
     ...init,
+    // Same bounds as the task editor; a chunk never exceeds the estimate.
+    estimateMin,
+    minChunkMin: Math.min(estimateMin, Math.max(1, Math.round(init.minChunkMin ?? 15))),
   };
   await undoable('タスクを追加', () => db.tasks.add(task));
   return task;

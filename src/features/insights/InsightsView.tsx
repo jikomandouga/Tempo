@@ -4,6 +4,7 @@ import { db } from '../../db/db';
 import { updateSettings, useSettings } from '../../db/settings';
 import type { Energy } from '../../db/types';
 import { Icon } from '../../design/Icon';
+import { Seg } from '../../design/Seg';
 import { addDays, dayStart, fmtDay, fmtMinutes } from '../../lib/time';
 import { toast } from '../../store/toast';
 import { computeFactors, factorFor, MIN_SAMPLES } from '../schedule/estimate';
@@ -183,13 +184,12 @@ export function Insights({ now }: { now: number }) {
         <h1>
           <Icon name="chart" size={20} /> Insights
         </h1>
-        <div className="seg" role="radiogroup" aria-label="期間">
-          {PERIODS.map((p) => (
-            <button key={p} role="radio" aria-checked={period === p} className={`seg__opt ${period === p ? 'is-on' : ''}`} onClick={() => setPeriod(p)}>
-              {p}日
-            </button>
-          ))}
-        </div>
+        <Seg
+          label="期間"
+          value={String(period)}
+          options={PERIODS.map((p) => [String(p), `${p}日`] as [string, string])}
+          onChange={(v) => setPeriod(Number(v) as (typeof PERIODS)[number])}
+        />
       </header>
 
       <section className="tiles" aria-label="概要">

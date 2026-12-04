@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { updateSettings, useSettings } from '../../db/settings';
 import type { Settings } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
@@ -28,7 +28,7 @@ function InstallRow() {
 
 type Pending = Extract<Awaited<ReturnType<typeof readBackupFile>>, { backup: unknown }>;
 
-function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
+function DataSection({ lastBackupAt, open }: { lastBackupAt?: number; open: boolean }) {
   const icsRef = useRef<HTMLInputElement>(null);
   const jsonRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -36,6 +36,15 @@ function DataSection({ lastBackupAt }: { lastBackupAt?: number }) {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const closeSettings = useUI((s) => s.setSettings);
+  // The dialog stays mounted: a closed-and-reopened dialog starts without old messages or a
+  // half-confirmed restore.
+  useEffect(() => {
+    if (!open) {
+      setPending(null);
+      setError(null);
+      setStatus(null);
+    }
+  }, [open]);
   // This dialog is modal (top layer, rest of the page inert), so toasts behind it can't be
   // seen or clicked: results are shown inline, and actions with an undo toast close the dialog.
   const run = async (fn: () => Promise<unknown>) => {
@@ -170,6 +179,10 @@ export function SettingsDialog() {
   const s = useSettings();
   const ref = useRef<HTMLDialogElement>(null);
   const [perm, setPerm] = useState(notifyPermission());
+  // Permission may change elsewhere (first-timer prompt, browser UI) while this stays mounted.
+  useEffect(() => {
+    if (open) setPerm(notifyPermission());
+  }, [open]);
 
   useModalDialog(ref, open);
 
@@ -399,7 +412,7 @@ export function SettingsDialog() {
         </label>
       </section>
 
-      <DataSection lastBackupAt={s.lastBackupAt} />
+      <DataSection lastBackupAt={s.lastBackupAt} open={open} />
 
       <section>
         <h3>1日の始まり</h3>

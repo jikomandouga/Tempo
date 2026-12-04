@@ -213,6 +213,15 @@ export function Week({ now, timers }: { now: number; timers: Timer[] }) {
     offerApplyToFollowing(b);
   };
 
+  /** Delete, then keep keyboard users in place: focus a neighbor block, else the grid. */
+  const removeAndRefocus = async (b: Block) => {
+    const i = sorted.findIndex((x) => x.id === b.id);
+    const nb = sorted[i + 1] ?? sorted[i - 1];
+    selectBlock(nb?.id);
+    await removeBlockWithUndo(b);
+    requestAnimationFrame(() => (nb ? blockRefs.current.get(nb.id) : gridRef.current)?.focus());
+  };
+
   const onKeyDown = async (e: React.KeyboardEvent) => {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'BUTTON' || editingBlockId) return;
@@ -263,8 +272,7 @@ export function Week({ now, timers }: { now: number; timers: Timer[] }) {
       editBlock(sel.id);
     } else if (k === 'Delete' || k === 'Backspace') {
       e.preventDefault();
-      selectBlock(undefined);
-      await removeBlockWithUndo(sel);
+      await removeAndRefocus(sel);
     } else if (k === ' ') {
       e.preventDefault();
       await startForBlock(sel, Date.now());
@@ -461,10 +469,7 @@ export function Week({ now, timers }: { now: number; timers: Timer[] }) {
                       </button>
                       <button
                         className="btn btn--icon btn--tiny"
-                        onClick={() => {
-                          selectBlock(undefined);
-                          void removeBlockWithUndo(b);
-                        }}
+                        onClick={() => void removeAndRefocus(b)}
                         aria-label="削除 (Delete)"
                         title="削除 (Delete)"
                       >

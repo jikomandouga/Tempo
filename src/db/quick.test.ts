@@ -25,3 +25,13 @@ describe('quick input → task', () => {
     expect(r?.kind === 'task' && r.task.deadline).toBeFalsy();
   });
 });
+
+describe('createTask bounds', () => {
+  it('a chunk never exceeds the estimate; the estimate is capped at a day', async () => {
+    const day = dayStart(Date.now());
+    const a = await createFromParsed(parseQuickInput('電話 5分'), day);
+    expect(a?.kind === 'task' && [a.task.estimateMin, a.task.minChunkMin]).toEqual([5, 5]);
+    const b = await createFromParsed(parseQuickInput('大仕事 9999分'), day);
+    expect(b?.kind === 'task' && b.task.estimateMin).toBe(1440);
+  });
+});

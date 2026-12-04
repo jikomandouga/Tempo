@@ -62,7 +62,7 @@ export function parseQuickInput(input: string): Parsed {
   };
 
   // tags
-  while (take(/#([^\s#!]+)/, (m) => void out.tags.push(m[1])));
+  while (take(/#([^\s#!]+)/, (m) => void (out.tags.includes(m[1]) || out.tags.push(m[1]))));
 
   // flags
   while (

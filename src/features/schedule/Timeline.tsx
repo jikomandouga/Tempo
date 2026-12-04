@@ -249,6 +249,15 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
     offerApplyToFollowing(d.block);
   };
 
+  /** Delete, then keep keyboard users in place: focus a neighbor block, else the grid. */
+  const removeAndRefocus = async (b: Block) => {
+    const i = sorted.findIndex((x) => x.id === b.id);
+    const nb = sorted[i + 1] ?? sorted[i - 1];
+    selectBlock(nb?.id);
+    await removeBlockWithUndo(b);
+    requestAnimationFrame(() => (nb ? blockRefs.current.get(nb.id) : gridRef.current)?.focus());
+  };
+
   const onKeyDown = async (e: React.KeyboardEvent) => {
     // Let buttons/inputs handle their own Enter/Space.
     const tag = (e.target as HTMLElement).tagName;
@@ -281,8 +290,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
       editBlock(sel.id);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      selectBlock(undefined);
-      await removeBlockWithUndo(sel);
+      await removeAndRefocus(sel);
     } else if (e.key === ' ') {
       e.preventDefault();
       await startForBlock(sel, Date.now());
@@ -504,10 +512,7 @@ export function Timeline({ now, timers }: { now: number; timers: Timer[] }) {
                       </button>
                       <button
                         className="btn btn--icon btn--tiny"
-                        onClick={() => {
-                          selectBlock(undefined);
-                          void removeBlockWithUndo(b);
-                        }}
+                        onClick={() => void removeAndRefocus(b)}
                         aria-label="削除 (Delete)"
                         title="削除 (Delete)"
                       >

@@ -87,3 +87,9 @@ describe('parseQuickInput', () => {
     expect(p('夜勤 23:00-1:00')).toMatchObject({ startMin: 1380, endMin: 1500 });
   });
 });
+
+describe('tags', () => {
+  it('drops duplicates', () => {
+    expect(p('資料 #仕事 #仕事').tags).toEqual(['仕事']);
+  });
+});
