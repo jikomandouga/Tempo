@@ -2,7 +2,7 @@
 import { db } from './db';
 import { clearHistory } from './history';
 import { updateSettings } from './settings';
-import type { Block, Recurrence, Settings, Task, TimerPreset, TimerSession } from './types';
+import type { Block, PlaySession, Recurrence, Settings, Task, TimerPreset, TimerSession } from './types';
 
 export const BACKUP_VERSION = 1;
 
@@ -17,19 +17,22 @@ export interface Backup {
     sessions: TimerSession[];
     presets: TimerPreset[];
     settings: Settings[];
+    /** Game time (added later: older backups have none). */
+    plays: PlaySession[];
   };
 }
 
 export async function buildBackup(now = Date.now()): Promise<Backup> {
-  const [tasks, blocks, recurrences, sessions, presets, settings] = await Promise.all([
+  const [tasks, blocks, recurrences, sessions, presets, settings, plays] = await Promise.all([
     db.tasks.toArray(),
     db.blocks.toArray(),
     db.recurrences.toArray(),
     db.sessions.toArray(),
     db.presets.toArray(),
     db.settings.toArray(),
+    db.plays.toArray(),
   ]);
-  return { app: 'tempo', version: BACKUP_VERSION, exportedAt: now, tables: { tasks, blocks, recurrences, sessions, presets, settings } };
+  return { app: 'tempo', version: BACKUP_VERSION, exportedAt: now, tables: { tasks, blocks, recurrences, sessions, presets, settings, plays } };
 }
 
 export async function markBackedUp(at = Date.now()) {
@@ -48,6 +51,7 @@ const CHECKS: Record<keyof Backup['tables'], (r: Record<string, unknown>) => boo
   sessions: (r) => str(r.id) && num(r.start) && num(r.end) && num(r.activeMs),
   presets: (r) => str(r.id) && typeof r.name === 'string' && Array.isArray(r.items),
   settings: (r) => r.id === 'app',
+  plays: (r) => str(r.id) && num(r.start) && num(r.end) && num(r.activeMs) && (r.activeMs as number) >= 0,
 };
 
 /** Returns the backup, or a message explaining why the file can't be used. */
@@ -71,7 +75,7 @@ export function validateBackup(x: unknown): Backup | string {
 }
 
 export function summarize(b: Backup) {
-  return { tasks: b.tables.tasks.length, blocks: b.tables.blocks.length, recurrences: b.tables.recurrences.length, sessions: b.tables.sessions.length, presets: b.tables.presets.length };
+  return { tasks: b.tables.tasks.length, blocks: b.tables.blocks.length, recurrences: b.tables.recurrences.length, sessions: b.tables.sessions.length, presets: b.tables.presets.length, plays: b.tables.plays.length };
 }
 
 /**
@@ -79,14 +83,15 @@ export function summarize(b: Backup) {
  * Running timers are left alone. Undo history is cleared: it refers to rows that are gone.
  */
 export async function restoreBackup(b: Backup) {
-  await db.transaction('rw', [db.tasks, db.blocks, db.recurrences, db.sessions, db.presets, db.settings], async () => {
-    await Promise.all([db.tasks.clear(), db.blocks.clear(), db.recurrences.clear(), db.sessions.clear(), db.presets.clear(), db.settings.clear()]);
+  await db.transaction('rw', [db.tasks, db.blocks, db.recurrences, db.sessions, db.presets, db.settings, db.plays], async () => {
+    await Promise.all([db.tasks.clear(), db.blocks.clear(), db.recurrences.clear(), db.sessions.clear(), db.presets.clear(), db.settings.clear(), db.plays.clear()]);
     await db.tasks.bulkPut(b.tables.tasks);
     await db.blocks.bulkPut(b.tables.blocks);
     await db.recurrences.bulkPut(b.tables.recurrences);
     await db.sessions.bulkPut(b.tables.sessions);
     await db.presets.bulkPut(b.tables.presets);
     await db.settings.bulkPut(b.tables.settings);
+    await db.plays.bulkPut(b.tables.plays);
   });
   clearHistory();
 }

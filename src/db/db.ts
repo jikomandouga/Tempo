@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Block, Recurrence, Settings, Task, Timer, TimerPreset, TimerSession } from './types';
+import type { Block, PlaySession, Recurrence, Settings, Task, Timer, TimerPreset, TimerSession } from './types';
 
 export class TempoDB extends Dexie {
   tasks!: EntityTable<Task, 'id'>;
@@ -9,6 +9,7 @@ export class TempoDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>;
   presets!: EntityTable<TimerPreset, 'id'>;
   recurrences!: EntityTable<Recurrence, 'id'>;
+  plays!: EntityTable<PlaySession, 'id'>;
 
   constructor() {
     super('tempo');
@@ -32,6 +33,8 @@ export class TempoDB extends Dexie {
       blocks: 'id, start, taskId, recurrenceId, [recurrenceId+occ], icsUid',
       recurrences: 'id, icsUid',
     });
+    // v5: game time (pet, DESIGN.md 3.6) — separate from sessions so it never counts as focus.
+    this.version(5).stores({ plays: 'id, start' });
   }
 }
 

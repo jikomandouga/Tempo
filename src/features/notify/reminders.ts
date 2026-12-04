@@ -68,7 +68,11 @@ export function dueReminders(inp: ReminderInput, since: number, now: number): Re
       if (t.type !== 'countdown' && t.type !== 'pomodoro') continue;
       const at = t.endAt - LEAD_MS;
       // Keyed by endAt: extending the timer re-arms the warning. Never at/after the end itself.
-      if (hit(at) && t.endAt > now) out.push({ key: `t5:${t.id}:${t.stepIndex}:${t.endAt}`, tier: 'gentle', title: `「${t.label}」残り5分`, body: 'そろそろ区切りの準備を', at, timerId: t.id });
+      if (!hit(at) || t.endAt <= now) continue;
+      const key = `t5:${t.id}:${t.stepIndex}:${t.endAt}`;
+      // Game time: a heads-up to save, without +5分 (it is extended only as recorded overtime).
+      if (t.purpose === 'play') out.push({ key, tier: 'gentle', title: '🎮 ゲーム残り5分', body: 'セーブの準備を', at });
+      else out.push({ key, tier: 'gentle', title: `「${t.label}」残り5分`, body: 'そろそろ区切りの準備を', at, timerId: t.id });
     }
   }
 

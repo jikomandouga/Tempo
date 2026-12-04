@@ -2,7 +2,7 @@
 import { db } from './db';
 import { idleWithin } from './idle';
 import { undoable, undoableEntry } from './history';
-import type { Block, Task, Timer, TimerPreset, TimerSpec } from './types';
+import type { Block, PlaySession, Task, Timer, TimerPreset, TimerSpec } from './types';
 import { newId } from '../lib/id';
 import { addDays, atMinute, dayStart, localTz, MIN } from '../lib/time';
 import type { Parsed } from '../lib/nlparse';
@@ -315,10 +315,17 @@ export async function removeTimer(id: string) {
   await db.timers.delete(id);
 }
 
-/** Log completed steps as TimerSessions. Must run inside a transaction covering sessions + tasks. */
+/**
+ * Log completed steps as TimerSessions (game timers: as PlaySessions, never focus).
+ * Must run inside a transaction covering sessions + plays + tasks.
+ */
 export async function logSteps(t: Timer, steps: CompletedStep[]) {
   const loggable = steps.filter(isLoggable);
   if (!loggable.length) return;
+  if (t.purpose === 'play') {
+    await db.plays.bulkAdd(loggable.map((c) => ({ id: newId(), timerId: t.id, start: c.start, end: c.end, activeMs: c.activeMs, source: 'timer' as const })));
+    return;
+  }
   const task = t.taskId ? await db.tasks.get(t.taskId) : undefined;
   await db.sessions.bulkAdd(
     loggable.map((c) => ({
@@ -345,7 +352,7 @@ export async function mutateTimer(
   id: string,
   fn: (t: Timer, now: number) => Timer | { timer: Timer; partial?: CompletedStep },
 ): Promise<Timer | undefined> {
-  return db.transaction('rw', db.timers, db.sessions, db.tasks, async () => {
+  return db.transaction('rw', [db.timers, db.sessions, db.plays, db.tasks], async () => {
     const t = await db.timers.get(id);
     if (!t) return undefined;
     const r = fn(t, Date.now());
@@ -354,4 +361,28 @@ export async function mutateTimer(
     if ('timer' in r && r.partial) await logSteps(next, [r.partial]);
     return next;
   });
+}
+
+// ---------- game time (DESIGN.md 3.6) ----------
+// Not in the global Undo history: the pet dialog offers its own 元に戻す for these.
+
+/** Record game time played outside a timer. Counted for today (it never starts before today). */
+export async function addPlay(minutes: number, now = Date.now()): Promise<PlaySession> {
+  const ms = Math.round(Math.min(720, Math.max(1, minutes))) * MIN;
+  const play: PlaySession = { id: newId(), start: Math.max(dayStart(now), now - ms), end: now, activeMs: ms, source: 'manual' };
+  await db.plays.add(play);
+  return play;
+}
+
+/** Delete a game record; returns it so it can be put back. */
+export async function deletePlay(id: string): Promise<PlaySession | undefined> {
+  return db.transaction('rw', db.plays, async () => {
+    const p = await db.plays.get(id);
+    if (p) await db.plays.delete(id);
+    return p;
+  });
+}
+
+export async function restorePlay(p: PlaySession) {
+  await db.plays.put(p);
 }

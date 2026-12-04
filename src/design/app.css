@@ -899,6 +899,9 @@ kbd {
   border-color: var(--accent);
   color: var(--accent);
 }
+.chip--play:hover {
+  border-color: var(--hard);
+}
 .form-row {
   display: flex;
   flex-wrap: wrap;
@@ -2489,6 +2492,11 @@ kbd {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   vertical-align: 1px;
+}
+/* Game time (DESIGN.md 3.6): warm, so it never reads as focus. */
+.mini__badge--play {
+  color: var(--hard);
+  background: var(--hard-soft);
 }
 
 /* Focus list: the centered timer stays listed, outlined and tagged. */

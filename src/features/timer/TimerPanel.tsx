@@ -7,9 +7,13 @@ import { Ring } from './Ring';
 import { currentStep, displayRemainingMs, elapsedMs, minutesText, progress } from './engine';
 import * as C from './controls';
 import { Presets } from './Presets';
+import { useSettings } from '../../db/settings';
+import { isPlay, startOvertime, startPlay } from '../pet/play';
 
 export function timeText(t: Timer, now: number) {
-  return t.type === 'stopwatch' ? fmtElapsed(elapsedMs(t, now)) : fmtDuration(displayRemainingMs(t, now));
+  // A stopped game timer shows how long it ran (it is never restarted with its old length).
+  if (t.type === 'stopwatch' || (isPlay(t) && t.state === 'done' && t.reset)) return fmtElapsed(elapsedMs(t, now));
+  return fmtDuration(displayRemainingMs(t, now));
 }
 
 /** 「終了」 for a timer that ran out (shows 0:00); 「リセット」 for one the user stopped. */
@@ -20,6 +24,7 @@ export function doneWord(t: Timer): string {
 /** Caption under a stopped/finished timer. A reset one also says what it is (the time shows its length). */
 export function doneCaption(t: Timer): string {
   if (!t.reset) return '終了';
+  if (isPlay(t)) return 'リセット';
   const what =
     t.type === 'countdown' ? `${minutesText((t.steps[0]?.durationMs ?? 0) / MIN)}タイマー` : t.type === 'pomodoro' ? 'ポモドーロ' : t.type === 'interval' ? 'インターバル' : '';
   return what && what !== t.label ? `リセット・${what}` : 'リセット';
@@ -32,7 +37,7 @@ export function stepTone(t: Timer): 'accent' | 'break' | 'muted' {
 
 /** Whether the user can type a new time for this timer (see engine.setTime). */
 export function timeEditable(t: Timer): boolean {
-  return t.type !== 'stopwatch' && (t.state !== 'done' || t.type === 'countdown');
+  return !isPlay(t) && t.type !== 'stopwatch' && (t.state !== 'done' || t.type === 'countdown');
 }
 
 /** The time display; click it (or Enter) to type a new time such as 「10」 or 「12:30」. */
@@ -178,6 +183,13 @@ export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg'
         <button className="btn btn--primary btn--icon" onClick={() => C.togglePause(t)} aria-label={t.state === 'running' ? '一時停止' : '再開'}>
           <Icon name={t.state === 'running' ? 'pause' : 'play'} size={isz} />
         </button>
+      ) : isPlay(t) ? (
+        // Game time is never restarted with its old length; after it ran out, going on is recorded as overtime.
+        !t.reset && (
+          <button className="btn" onClick={() => void startOvertime()} aria-label="ゲームを延長(超過として記録)" title="ここからは超過として記録します">
+            延長
+          </button>
+        )
       ) : (
         <button className="btn btn--icon" onClick={() => C.restartTimer(t.id)} aria-label={t.reset ? '開始' : 'もう一度'}>
           <Icon name="play" size={isz} />
@@ -188,7 +200,7 @@ export function TimerControls({ t, size = 'md' }: { t: Timer; size?: 'md' | 'lg'
           <Icon name="lap" size={isz} />
         </button>
       )}
-      {t.type !== 'stopwatch' && !(t.reset && t.type !== 'countdown') && (
+      {t.type !== 'stopwatch' && !isPlay(t) && !(t.reset && t.type !== 'countdown') && (
         <button className="btn" onClick={() => C.extendTimer(t.id, 5)} aria-label="5分延長">
           +5分
         </button>
@@ -234,6 +246,7 @@ export function LapList({ laps, max = 5 }: { laps: number[]; max?: number }) {
 export function stepInfo(t: Timer) {
   const s = currentStep(t);
   if (t.state === 'done') return doneCaption(t);
+  if (isPlay(t)) return `${t.type === 'stopwatch' ? '超過を記録中' : '今日のゲーム残り'}${t.state === 'paused' ? '・一時停止中' : ''}`;
   if (!s) return t.state === 'paused' ? '一時停止中' : '計測中';
   return `${s.label}${t.state === 'paused' ? '・一時停止中' : ''}`;
 }
@@ -246,9 +259,11 @@ function PrimaryCard({ t, now }: { t: Timer; now: number }) {
       <div className="primary__head">
         <span className="eyebrow">{t.state === 'running' ? '実行中' : t.state === 'paused' ? '一時停止' : doneWord(t)}</span>
         <span className="primary__tools">
-          <button className="btn btn--ghost btn--icon" onClick={() => C.saveTimers([t])} aria-label="このタイマーを保存" title="このタイマーを保存">
-            <Icon name="bookmark" />
-          </button>
+          {!isPlay(t) && (
+            <button className="btn btn--ghost btn--icon" onClick={() => C.saveTimers([t])} aria-label="このタイマーを保存" title="このタイマーを保存">
+              <Icon name="bookmark" />
+            </button>
+          )}
           <button className="btn btn--ghost btn--icon" onClick={() => setView('focus')} aria-label="Focusモードで開く (F)" title="Focusモード (F)">
             <Icon name="focus" />
           </button>
@@ -275,6 +290,7 @@ function MiniTimer({ t, now, isBig, onToggleBig }: { t: Timer; now: number; isBi
       <div className="mini__main">
         <span className="mini__label">
           <LabelEdit t={t} as="span" className="mini__name" />
+          {isPlay(t) && <span className="mini__badge mini__badge--play">🎮 ゲーム</span>}
           {t.state === 'done' && <span className="muted"> ・{doneWord(t)}</span>}
           {isBig && <span className="mini__badge">大きく表示中</span>}
         </span>
@@ -285,9 +301,11 @@ function MiniTimer({ t, now, isBig, onToggleBig }: { t: Timer; now: number; isBi
       </div>
       <div className="mini__row">
         <TimerControls t={t} />
-        <button className="btn btn--ghost btn--icon" onClick={() => C.saveTimers([t])} aria-label={`${t.label} を保存`} title="保存">
-          <Icon name="bookmark" size={14} />
-        </button>
+        {!isPlay(t) && (
+          <button className="btn btn--ghost btn--icon" onClick={() => C.saveTimers([t])} aria-label={`${t.label} を保存`} title="保存">
+            <Icon name="bookmark" size={14} />
+          </button>
+        )}
         <button
           className={`btn btn--ghost btn--icon${isBig ? ' is-on' : ''}`}
           onClick={onToggleBig}
@@ -302,7 +320,8 @@ function MiniTimer({ t, now, isBig, onToggleBig }: { t: Timer; now: number; isBi
   );
 }
 
-function NewTimer() {
+function NewTimer({ play }: { play?: Timer }) {
+  const petOn = useSettings().pet.enabled;
   const [mode, setMode] = useState<'none' | 'custom' | 'interval'>('none');
   // Number fields keep the typed text, so they can be cleared and retyped; the form's
   // required/min/max validation runs before anything is started or saved.
@@ -331,6 +350,11 @@ function NewTimer() {
         <button className="chip" onClick={() => C.startStopwatch()}>
           ⏱ ストップウォッチ
         </button>
+        {petOn && (
+          <button className="chip chip--play" onClick={() => void startPlay()} title="今日のゲーム時間の残りを計ります(集中時間には入りません)">
+            {play?.state === 'running' ? '🎮 ゲームを一時停止' : play?.state === 'paused' ? '🎮 ゲームを再開' : '🎮 ゲーム'}
+          </button>
+        )}
         <button className={`chip ${mode === 'custom' ? 'chip--on' : ''}`} onClick={() => setMode(mode === 'custom' ? 'none' : 'custom')} aria-expanded={mode === 'custom'}>
           カスタム…
         </button>
@@ -420,6 +444,9 @@ export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
   const big = timers.find((t) => t.id === focusId);
   // The list always holds every timer; the large card is an extra view of one of them.
   const active = timers.filter((t) => t.state !== 'done');
+  // Game timers are not saved (their length is whatever was left of the day).
+  const savable = active.filter((t) => !isPlay(t));
+  const play = active.find(isPlay);
 
   return (
     <div className="timer-panel">
@@ -435,13 +462,13 @@ export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
         <section className="card" aria-label="並列タイマー">
           <h2 className="card__title">
             並列タイマー <span className="count">{timers.length}</span>
-            {active.length > 1 && (
+            {savable.length > 1 && (
               <button
                 className="btn btn--ghost btn--small card__action"
-                onClick={() => C.saveTimers(active)}
-                title={`動いている${active.length}個のタイマーを、まとめて開始できるセットとして保存`}
+                onClick={() => C.saveTimers(savable)}
+                title={`動いている${savable.length}個のタイマーを、まとめて開始できるセットとして保存`}
               >
-                <Icon name="layers" size={14} /> {active.length}個をセットで保存
+                <Icon name="layers" size={14} /> {savable.length}個をセットで保存
               </button>
             )}
           </h2>
@@ -453,7 +480,7 @@ export function TimerPanel({ timers, now }: { timers: Timer[]; now: number }) {
         </section>
       )}
       <Presets />
-      <NewTimer />
+      <NewTimer play={play} />
     </div>
   );
 }

@@ -13,12 +13,13 @@ import { playAlarm } from '../../adapters/audio';
 import { notify } from '../../adapters/notify';
 import { toast } from '../../store/toast';
 import { fmtMinutes } from '../../lib/time';
+import { announcePlayEnd } from '../pet/play';
 
 const LATE_MS = 60_000;
 
 async function processDue(id: string) {
   const run = async () => {
-    const res = await db.transaction('rw', db.timers, db.sessions, db.tasks, async () => {
+    const res = await db.transaction('rw', [db.timers, db.sessions, db.plays, db.tasks], async () => {
       const t = await db.timers.get(id);
       const now = Date.now();
       if (!t || !isDue(t, now)) return null;
@@ -43,6 +44,11 @@ async function processDue(id: string) {
 function announce(t: Timer, completed: CompletedStep[], lateMs: number) {
   const last = completed[completed.length - 1];
   const finished = t.state === 'done';
+  // Game time ran out: its own message, offering recorded overtime instead of +5分.
+  if (finished && t.purpose === 'play') {
+    void announcePlayEnd(t, lateMs, LATE_MS);
+    return;
+  }
   if (lateMs > LATE_MS) {
     toast({ message: `「${t.label}」は${fmtMinutes(lateMs / 60_000)}前に${finished ? '終了し' : '区切りを迎え'}ました`, tone: 'warn' });
     playAlarm('soft');

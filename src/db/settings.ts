@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
-import type { Settings } from './types';
+import type { PetSettings, Settings } from './types';
+import { dateKey, keyToDay } from '../lib/recurrence';
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 'app',
@@ -19,9 +20,31 @@ export const DEFAULT_SETTINGS: Settings = {
   autoCorrect: true,
   reminders: { timer5: true, blockSoon: true, hardStart: true },
   idleMin: 15,
+  pet: { enabled: true, name: '', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0 },
 };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const intIn = (v: unknown, lo: number, hi: number, fallback: number) => (isNum(v) ? Math.round(Math.min(hi, Math.max(lo, v))) : fallback);
+
+/** A real calendar date, not before the app existed (XP replays every day since: no endless loops). */
+const isBirthday = (v: unknown): v is string =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2020-01-01' && dateKey(keyToDay(v)) === v;
+
+/** Pet settings from storage or a backup: every field checked (it drives XP for months). */
+function normalizePet(raw: Partial<PetSettings> | undefined): PetSettings {
+  const d = DEFAULT_SETTINGS.pet;
+  const p = raw ?? {};
+  return {
+    enabled: typeof p.enabled === 'boolean' ? p.enabled : d.enabled,
+    name: typeof p.name === 'string' ? p.name.trim().slice(0, 20) : d.name,
+    born: isBirthday(p.born) ? p.born : undefined,
+    goalMin: intIn(p.goalMin, 10, 720, d.goalMin),
+    budgetMin: intIn(p.budgetMin, 0, 720, d.budgetMin),
+    earn: typeof p.earn === 'boolean' ? p.earn : d.earn,
+    penalty: p.penalty === 'gentle' || p.penalty === 'normal' || p.penalty === 'strict' ? p.penalty : d.penalty,
+    seenStage: intIn(p.seenStage, 0, 5, d.seenStage),
+  };
+}
 
 /**
  * Fill defaults and drop malformed nested values (a restored backup or an older version
@@ -44,6 +67,7 @@ export function normalizeSettings(row: Partial<Settings> | undefined): Settings 
     quietHours: row.quietHours && isNum(row.quietHours.fromMin) && isNum(row.quietHours.toMin) ? row.quietHours : undefined,
     workHours: okWork ? wh! : DEFAULT_SETTINGS.workHours,
     energyProfile: okEnergy ? ep! : DEFAULT_SETTINGS.energyProfile,
+    pet: normalizePet(row.pet),
   };
 }
 
@@ -60,5 +84,31 @@ export async function updateSettings(patch: Partial<Omit<Settings, 'id'>>): Prom
   await db.transaction('rw', db.settings, async () => {
     const cur = await getSettings();
     await db.settings.put({ ...cur, ...patch, id: 'app' });
+  });
+}
+
+/** Change some pet settings (read inside the transaction so concurrent edits are not lost). */
+export async function updatePet(patch: Partial<PetSettings>): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const cur = await getSettings();
+    await db.settings.put({ ...cur, pet: normalizePet({ ...cur.pet, ...patch }), id: 'app' });
+  });
+}
+
+/** Record that a stage was announced. True only for the first caller (other tabs stay quiet). */
+export async function markStageSeen(stage: number): Promise<boolean> {
+  return db.transaction('rw', db.settings, async () => {
+    const cur = await getSettings();
+    if (stage <= cur.pet.seenStage) return false;
+    await db.settings.put({ ...cur, pet: normalizePet({ ...cur.pet, seenStage: stage }), id: 'app' });
+    return true;
+  });
+}
+
+/** The pet is born the first day the app runs with this feature; stored once, never moved. */
+export async function ensurePetBorn(now = Date.now()): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const cur = await getSettings();
+    if (!cur.pet.born) await db.settings.put({ ...cur, pet: { ...cur.pet, born: dateKey(now) }, id: 'app' });
   });
 }

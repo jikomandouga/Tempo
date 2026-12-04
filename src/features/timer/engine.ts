@@ -267,7 +267,8 @@ export function resume(t: Timer, now: number): Timer {
 
 /** Add time. A finished countdown is re-armed with the extra time. */
 export function extend(t: Timer, ms: number, now: number): Timer {
-  if (t.type === 'stopwatch') return t;
+  // Game time is extended only on purpose, as recorded overtime (features/pet/play.ts).
+  if (t.type === 'stopwatch' || t.purpose === 'play') return t;
   if (t.state === 'running') return { ...t, endAt: (t.endAt ?? now) + ms };
   if (t.state === 'paused') return { ...t, remainingMs: (t.remainingMs ?? 0) + ms };
   // A reset countdown is waiting to be started: grow its length instead of starting it.
@@ -340,7 +341,7 @@ export function skip(t: Timer, now: number): { timer: Timer; partial?: Completed
 /** Restart from the first step, keeping id/label/links. */
 export function restart(t: Timer, now: number): Timer {
   const fresh = makeTimer({ type: t.type, label: t.label, steps: t.steps, autoAdvance: t.autoAdvance, taskId: t.taskId, blockId: t.blockId }, now);
-  return { ...fresh, id: t.id, createdAt: t.createdAt, spec: t.spec };
+  return { ...fresh, id: t.id, createdAt: t.createdAt, spec: t.spec, purpose: t.purpose };
 }
 
 /**
@@ -394,7 +395,7 @@ export const MAX_SET_MS = 24 * 60 * MIN;
  */
 export function setTime(t: Timer, ms: number, now: number): Timer {
   const v = Math.round(Math.min(MAX_SET_MS, Math.max(1000, ms)) / 1000) * 1000;
-  if (t.type === 'stopwatch') return t;
+  if (t.type === 'stopwatch' || t.purpose === 'play') return t;
   if (t.state === 'running') return { ...t, endAt: now + v };
   if (t.state === 'paused') return { ...t, remainingMs: v };
   if (t.type !== 'countdown') return t;

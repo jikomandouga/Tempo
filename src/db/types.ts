@@ -111,6 +111,18 @@ export interface Timer {
   reset?: boolean;
   /** The recipe this timer was made from (lets a running timer be saved). */
   spec?: TimerSpec;
+  /** 'play': game time (DESIGN.md 3.6). Logged to `plays`, never as focus. */
+  purpose?: 'play';
+}
+
+/** Game time (DESIGN.md 3.6). Kept apart from TimerSession so it never counts as focus. */
+export interface PlaySession {
+  id: ID;
+  timerId?: ID;
+  start: EpochMs;
+  end: EpochMs;
+  activeMs: number;
+  source: 'timer' | 'manual';
 }
 
 export interface TimerSession {
@@ -124,6 +136,26 @@ export interface TimerSession {
   activeMs: number;
   idleMs: number;
   estimateMin?: number;
+}
+
+export type PenaltyLevel = 'gentle' | 'normal' | 'strict';
+
+/** The pet that grows with focus (DESIGN.md 3.6). */
+export interface PetSettings {
+  enabled: boolean;
+  /** Empty until the user names it (shown as the default name). */
+  name: string;
+  /** Local date 'YYYY-MM-DD' the pet was born; XP counts from this day. Set once. */
+  born?: string;
+  /** Daily focus goal (minutes). */
+  goalMin: number;
+  /** Daily game time allowed before the penalty (minutes). */
+  budgetMin: number;
+  /** Focus earns extra game time (+10 min per 60 min of focus, up to +60). */
+  earn: boolean;
+  penalty: PenaltyLevel;
+  /** Highest stage already announced; the stage never drops below it. */
+  seenStage: number;
 }
 
 export interface PomodoroConfig {
@@ -156,4 +188,5 @@ export interface Settings {
   quietHours?: { fromMin: number; toMin: number };
   /** Ask to exclude idle time after this many minutes without input (0 = off). */
   idleMin: number;
+  pet: PetSettings;
 }

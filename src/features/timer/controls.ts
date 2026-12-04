@@ -12,7 +12,7 @@ import { offerPushForTimer } from '../schedule/push';
 let askedNotify = false;
 
 /** Ask for notification permission at the first timer start, with the reason (not on app launch). */
-function maybeAskNotify() {
+export function maybeAskNotify() {
   if (askedNotify || notifyPermission() !== 'default') return;
   askedNotify = true;
   toast({
@@ -113,6 +113,10 @@ export const togglePause = (t: Timer) => {
 };
 export const extendTimer = async (id: string, minutes: number) => {
   const t = await mutateTimer(id, (t, now) => E.extend(t, minutes * MIN, now));
+  if (t?.purpose === 'play') {
+    toast({ message: '🎮 ゲームタイマーに +5分 はありません。時間が来たら「延長」で超過として記録できます', key: 'play' });
+    return t;
+  }
   // Running over the planned block: offer to push the rest of the day down.
   if (t?.blockId) void offerPushForTimer(id);
   return t;
