@@ -209,6 +209,11 @@ export function PetDialog() {
 
       <section>
         <h3>ゲーム時間</h3>
+        {pet.detected && (
+          <p className="small petdlg__auto" role="status">
+            🎮 プレイ中:{pet.detected.name}({fmtClock(pet.detected.start)}から・自動で記録しています)
+          </p>
+        )}
         <p className="small">
           {pet.leftMs >= 0 ? `今日の残り ${fmtMinutes(Math.floor(pet.leftMs / MIN))}` : `今日は ${fmtMinutes(Math.ceil(-pet.leftMs / MIN))} 超過しています`}
           {earned > 0 && `(集中のごほうびで +${earned}分)`}
@@ -232,7 +237,7 @@ export function PetDialog() {
               <li key={p.id} className="small tnum">
                 <span>
                   {fmtClock(p.start)}〜{fmtClock(p.end)}・{fmtMinutes(p.activeMs / MIN)}
-                  <span className="muted">({p.source === 'manual' ? '手入力' : 'タイマー'})</span>
+                  <span className="muted">({p.source === 'manual' ? '手入力' : p.source === 'auto' ? `自動:${p.label || 'ゲーム'}` : 'タイマー'})</span>
                 </span>
                 <button className="btn btn--ghost btn--small" data-play={p.id} onClick={() => void remove(p, i)} aria-label={`${fmtClock(p.start)}からのゲーム記録(${fmtMinutes(p.activeMs / MIN)})を削除`}>
                   <Icon name="trash" size={12} /> 削除

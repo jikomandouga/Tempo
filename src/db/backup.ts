@@ -51,7 +51,8 @@ const CHECKS: Record<keyof Backup['tables'], (r: Record<string, unknown>) => boo
   sessions: (r) => str(r.id) && num(r.start) && num(r.end) && num(r.activeMs),
   presets: (r) => str(r.id) && typeof r.name === 'string' && Array.isArray(r.items),
   settings: (r) => r.id === 'app',
-  plays: (r) => str(r.id) && num(r.start) && num(r.end) && num(r.activeMs) && (r.activeMs as number) >= 0,
+  plays: (r) =>
+    str(r.id) && num(r.start) && num(r.end) && num(r.activeMs) && (r.activeMs as number) >= 0 && (r.label === undefined || typeof r.label === 'string'),
 };
 
 /** Returns the backup, or a message explaining why the file can't be used. */

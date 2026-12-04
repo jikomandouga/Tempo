@@ -96,12 +96,21 @@ export function liveFocusIn(timers: Timer[], now: number, from: number, to: numb
   return ms;
 }
 
-/** Focus and game time per local day (by start), including what is being timed right now. */
+/** A game being played now that is not recorded yet (Tempo Watch). */
+export interface LivePlay {
+  start: number;
+}
+
+/**
+ * Focus and game time per local day (by start), including what is being timed right now:
+ * running timers, and a detected game (until its record arrives).
+ */
 export function tally(
   sessions: (Pick<TimerSession, 'start' | 'activeMs'> & { idleMs?: number })[],
   plays: Pick<PlaySession, 'start' | 'activeMs'>[],
   timers: Timer[],
   now: number,
+  live: LivePlay[] = [],
 ): Map<string, Usage> {
   const m = new Map<string, Usage>();
   const add = (start: number, focusMs: number, playMs: number) => {
@@ -118,6 +127,7 @@ export function tally(
     const p = livePlayMs(t, now);
     if (f > 0 || p > 0) add(t.stepStartedAt ?? now - f - p, f, p);
   }
+  for (const l of live) if (now > l.start) add(l.start, 0, now - l.start);
   return m;
 }
 

@@ -10,7 +10,10 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
-    "e2e:prod": "playwright test -c playwright.prod.config.ts"
+    "e2e:prod": "playwright test -c playwright.prod.config.ts",
+    "watch": "node companion/tempo-watch.mjs",
+    "watch:install": "node companion/install.mjs",
+    "watch:uninstall": "node companion/install.mjs --uninstall"
   },
   "dependencies": {
     "dexie": "^4.4.7",

@@ -8,32 +8,10 @@ import { notify } from '../../adapters/notify';
 import { toast } from '../../store/toast';
 import { useUI } from '../../store/ui';
 import { MIN } from '../../lib/time';
+import { claimOnce } from './claim';
 import { dueReminders, type Reminder, STRONG_WINDOW_MS } from './reminders';
 
 const CHECK_MS = 15_000;
-const FIRED_KEY = 'tempo.firedReminders';
-const KEEP_MS = 36 * 60 * MIN;
-
-/** Claim a reminder for this tab: a Web Lock serializes tabs, localStorage remembers what fired. */
-async function claim(r: Reminder, now: number): Promise<boolean> {
-  const mark = () => {
-    try {
-      const fired = JSON.parse(localStorage.getItem(FIRED_KEY) ?? '{}') as Record<string, number>;
-      if (fired[r.key]) return false;
-      for (const [k, t] of Object.entries(fired)) if (now - t > KEEP_MS) delete fired[k];
-      fired[r.key] = now;
-      localStorage.setItem(FIRED_KEY, JSON.stringify(fired));
-      return true;
-    } catch {
-      // Storage blocked: deliver anyway (a rare duplicate beats a silent miss).
-      return true;
-    }
-  };
-  if (typeof navigator !== 'undefined' && navigator.locks) {
-    return navigator.locks.request(`tempo-reminder-${r.key}`, { ifAvailable: true }, (lock) => (lock ? mark() : false));
-  }
-  return mark();
-}
 
 function deliver(r: Reminder) {
   if (r.tier === 'strong') {
@@ -64,7 +42,7 @@ export function useReminders() {
         ]);
         const due = dueReminders({ timers, blocks, prefs: s.reminders, quiet: s.quietHours, focusMode: useUI.getState().view === 'focus' }, since, now);
         since = now;
-        for (const r of due) if (await claim(r, now)) deliver(r);
+        for (const r of due) if (await claimOnce(r.key, now)) deliver(r);
       } finally {
         busy = false;
       }

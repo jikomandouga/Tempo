@@ -8,7 +8,7 @@ import { shiftKey } from '../../lib/recurrence';
 // 2026-11-30 is a Monday; "now" is Wednesday 2026-12-02 15:00 local time.
 const NOW = new Date(2026, 11, 2, 15).getTime();
 const WORK = [1, 2, 3, 4, 5];
-const base: PetSettings = { enabled: true, kind: 'tama', name: '', born: '2026-11-30', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0 };
+const base: PetSettings = { enabled: true, kind: 'tama', name: '', born: '2026-11-30', goalMin: 120, budgetMin: 60, earn: true, penalty: 'normal', seenStage: 0, detect: false };
 const pet = (p: Partial<PetSettings> = {}): PetSettings => ({ ...base, ...p });
 /** Usage per day key: [focus minutes, game minutes]. */
 const U = (days: Record<string, [number, number]>) =>

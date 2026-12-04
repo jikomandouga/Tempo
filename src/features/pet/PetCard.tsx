@@ -1,5 +1,5 @@
 /** The pet in Today's side column (DESIGN.md 3.6): who it is, XP, and today's focus vs game time. */
-import { fmtMinutes } from '../../lib/time';
+import { fmtMinutes, MIN } from '../../lib/time';
 import { useUI } from '../../store/ui';
 import { MOOD_LABEL, type PetState, STAGES } from './pet';
 import { PetSprite } from './PetSprite';
@@ -48,6 +48,12 @@ export function PetCard() {
       </button>
       <XpBar state={state} />
       {state.stalled > 0 && <p className="petcard__note small">成長ストップ中(あと{state.stalled}XPで回復)</p>}
+      {pet.detected && (
+        <p className={`petcard__playing small tnum${pet.leftMs < 0 ? ' pet-over' : ''}`}>
+          🎮 プレイ中:{pet.detected.name}・
+          {pet.leftMs >= 0 ? `残り ${fmtMinutes(Math.floor(pet.leftMs / MIN))}` : `${fmtMinutes(Math.ceil(-pet.leftMs / MIN))} 超過`}
+        </p>
+      )}
       <dl className="petcard__stats small">
         <div>
           <dt>集中</dt>

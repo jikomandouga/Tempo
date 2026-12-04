@@ -7,6 +7,7 @@ import { newId } from '../lib/id';
 import { addDays, atMinute, dayStart, localTz, MIN } from '../lib/time';
 import type { Parsed } from '../lib/nlparse';
 import { type CompletedStep, isLoggable } from '../features/timer/engine';
+import { dismissAutoPlay, isAutoPlayId, undismissAutoPlay } from '../features/pet/detectStore';
 
 // Schedule writes (tasks / blocks / recurrences) are recorded for global Undo via `undoable`.
 // Functions return the undo entry where the UI offers a "元に戻す" toast for that exact step.
@@ -379,10 +380,13 @@ export async function deletePlay(id: string): Promise<PlaySession | undefined> {
   return db.transaction('rw', db.plays, async () => {
     const p = await db.plays.get(id);
     if (p) await db.plays.delete(id);
+    // An auto record would come back with the next sync from Tempo Watch: remember it was deleted.
+    if (p && isAutoPlayId(p.id)) dismissAutoPlay(p.id);
     return p;
   });
 }
 
 export async function restorePlay(p: PlaySession) {
   await db.plays.put(p);
+  if (isAutoPlayId(p.id)) undismissAutoPlay(p.id);
 }

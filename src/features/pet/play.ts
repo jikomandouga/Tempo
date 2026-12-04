@@ -17,17 +17,18 @@ import * as E from '../timer/engine';
 import { maybeAskNotify } from '../timer/controls';
 import { allowanceMin, tally } from './pet';
 import { readPetRecords } from './data';
+import { livePlaying, livePlays } from './detectStore';
 
 export const PLAY_LABEL = 'ゲーム';
 export const OVERTIME_LABEL = 'ゲーム(延長)';
 
 export const isPlay = (t: Pick<Timer, 'purpose'>) => t.purpose === 'play';
 
-/** Game time left today in ms (negative: over), counting live timers. Call inside a transaction or alone. */
+/** Game time left today in ms (negative: over), counting live timers and a detected game. Call inside a transaction or alone. */
 export async function playLeftMs(now = Date.now()): Promise<number> {
   const { pet } = await getSettings();
   const r = await readPetRecords(dayStart(now));
-  const u = tally(r.sessions, r.plays, r.timers, now).get(dateKey(now));
+  const u = tally(r.sessions, r.plays, r.timers, now, livePlays(r.plays)).get(dateKey(now));
   return allowanceMin(pet, Math.floor((u?.focusMs ?? 0) / MIN)) * MIN - (u?.playMs ?? 0);
 }
 
@@ -44,9 +45,15 @@ export type PlayStart = { kind: 'toggled' | 'countdown' | 'overtime'; timer: Tim
 /**
  * 🎮: pause/resume the open game timer; otherwise start a countdown for what is left today,
  * or (nothing left) a stopwatch that records the overtime.
+ * null while Tempo Watch is recording a game (it would be counted twice).
  */
-export async function startPlay(): Promise<PlayStart> {
+export async function startPlay(): Promise<PlayStart | null> {
   unlockAudio();
+  const auto = livePlaying();
+  if (auto) {
+    toast({ message: `🎮 「${auto.name}」は自動で記録しています。タイマーは要りません`, key: 'play' });
+    return null;
+  }
   const res = await db.transaction('rw', [db.timers, db.sessions, db.plays, db.settings], async (): Promise<PlayStart> => {
     const now = Date.now();
     const timers = await db.timers.toArray();

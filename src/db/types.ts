@@ -122,7 +122,10 @@ export interface PlaySession {
   start: EpochMs;
   end: EpochMs;
   activeMs: number;
-  source: 'timer' | 'manual';
+  /** 'auto': a PC game Tempo Watch noticed (id = 'auto-' + its session id). */
+  source: 'timer' | 'manual' | 'auto';
+  /** The game's name (auto records). */
+  label?: string;
 }
 
 export interface TimerSession {
@@ -160,6 +163,8 @@ export interface PetSettings {
   penalty: PenaltyLevel;
   /** Highest stage already announced; the stage never drops below it. */
   seenStage: number;
+  /** Record PC games automatically through Tempo Watch (DESIGN.md 3.6). */
+  detect: boolean;
 }
 
 export interface PomodoroConfig {

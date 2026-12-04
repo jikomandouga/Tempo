@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { updatePet, updateSettings, useSettings } from '../../db/settings';
 import { DEFAULT_PET_NAMES, KIND_LABEL, PENALTY_RATE, PET_KINDS } from '../pet/pet';
+import { useDetect } from '../pet/detectStore';
 import type { Settings } from '../../db/types';
 import { notifyPermission, requestNotifyPermission } from '../../adapters/notify';
 import { playAlarm, setVolume, unlockAudio } from '../../adapters/audio';
@@ -25,6 +26,28 @@ function InstallRow() {
     );
   }
   return <p className="small muted">インストールはブラウザのメニュー(「アプリ」→「このサイトをアプリとしてインストール」など)から行えます。</p>;
+}
+
+/** Whether Tempo Watch answers, and what it sees (DESIGN.md 3.6). */
+function WatchStatus() {
+  const conn = useDetect((s) => s.conn);
+  const playing = useDetect((s) => s.playing);
+  if (conn === 'off') return null;
+  if (conn === 'checking') return <p className="note small" role="status">Tempo Watch を確認しています…</p>;
+  if (conn === 'ok')
+    return (
+      <p className="ok small" role="status">
+        ✓ Tempo Watch とつながっています{playing ? `(プレイ中:${playing.name})` : '(ゲームは起動していません)'}
+      </p>
+    );
+  return (
+    <div className="note small" role="status">
+      <p className="warn">⚠ Tempo Watch が見つかりません。</p>
+      <p>
+        この PC に Tempo Watch(ゲームの起動を見守る小さなアプリ)を入れてください。Tempo のフォルダで <code>npm run watch:install</code> を実行すると、Windows の起動時に自動で動きます。外部には何も送りません。
+      </p>
+    </div>
+  );
 }
 
 type Pending = Extract<Awaited<ReturnType<typeof readBackupFile>>, { backup: unknown }>;
@@ -308,6 +331,11 @@ export function SettingsDialog() {
               />
             </div>
             <p className="note small">上限を超えたゲーム1分ごとに {PENALTY_RATE[s.pet.penalty]} XP 減ります。ゲーム時間は 🎮 タイマーか、ペットの画面から記録します。</p>
+            <label className="check-field">
+              <input type="checkbox" checked={s.pet.detect} onChange={(e) => void updatePet({ detect: e.target.checked })} />
+              PC のゲームを自動で検出する(Steam・Epic・GOG など。Tempo Watch が必要)
+            </label>
+            {s.pet.detect && <WatchStatus />}
           </>
         )}
       </section>

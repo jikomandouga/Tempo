@@ -47,7 +47,7 @@ describe('game timers', () => {
   it('🎮 starts a countdown for what is left today; pressing again pauses and resumes the same timer', async () => {
     await focusToday(130); // +20 min earned
     await addPlay(30);
-    const r = await startPlay();
+    const r = (await startPlay())!;
     expect(r.kind).toBe('countdown');
     expect(r.timer).toMatchObject({ purpose: 'play', type: 'countdown' });
     expect(r.timer.steps[0].durationMs).toBe((60 + 20 - 30) * MIN);
@@ -55,8 +55,8 @@ describe('game timers', () => {
     vi.setSystemTime(Date.now() + 10 * MIN);
     expect(await playLeftMs()).toBe(40 * MIN);
 
-    expect((await startPlay()).timer.state).toBe('paused');
-    expect((await startPlay()).timer.state).toBe('running');
+    expect((await startPlay())!.timer.state).toBe('paused');
+    expect((await startPlay())!.timer.state).toBe('running');
     expect(await db.timers.count()).toBe(1);
   });
 
@@ -64,14 +64,14 @@ describe('game timers', () => {
     await addPlay(60);
     const old: Timer = { ...game(E.stopwatch('ゲーム', Date.now() - 5 * MIN)), state: 'done', resumedAt: undefined };
     await db.timers.add(old);
-    const r = await startPlay();
+    const r = (await startPlay())!;
     expect(r.kind).toBe('overtime');
     expect(r.timer).toMatchObject({ type: 'stopwatch', label: OVERTIME_LABEL, purpose: 'play' });
     expect((await db.timers.toArray()).map((t) => t.id)).toEqual([r.timer.id]);
   });
 
   it('延長 resumes a paused game timer, or starts recording overtime after the countdown', async () => {
-    const r = await startPlay();
+    const r = (await startPlay())!;
     await startPlay(); // pause
     const resumed = await startOvertime();
     expect(resumed).toMatchObject({ id: r.timer.id, state: 'running' });

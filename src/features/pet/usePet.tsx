@@ -13,6 +13,8 @@ import { useUI } from '../../store/ui';
 import { dayStart, MIN } from '../../lib/time';
 import { computePet, type PetState, petName, STAGES, tally } from './pet';
 import { bornMs, readPetRecords } from './data';
+import { useGameDetect } from './detect';
+import { type DetectedGame, livePlays, useDetect } from './detectStore';
 
 export interface PetView {
   settings: PetSettings;
@@ -22,8 +24,10 @@ export interface PetView {
   playsToday: PlaySession[];
   /** The open game timer, if any. */
   playing?: Timer;
-  /** Game time left today in ms (negative: over), counting the open game timer. */
+  /** Game time left today in ms (negative: over), counting the open game timer and a detected game. */
   leftMs: number;
+  /** The PC game Tempo Watch sees running now. */
+  detected: DetectedGame | null;
 }
 
 const PetCtx = createContext<PetView | null>(null);
@@ -57,10 +61,12 @@ export function PetProvider({ children }: { children: ReactNode }) {
   const records = useLiveQuery(() => (from == null ? null : readPetRecords(from)), [from], null);
   const workDays = settings?.workHours.days;
   const key = JSON.stringify([pet, workDays]);
+  useGameDetect(!!pet?.enabled && !!pet.detect);
+  const detected = useDetect((s) => (s.conn === 'ok' ? s.playing : null));
 
   const view = useMemo((): PetView | null => {
     if (!pet || !workDays || !records || !pet.enabled) return null;
-    const usage = tally(records.sessions, records.plays, records.timers, now);
+    const usage = tally(records.sessions, records.plays, records.timers, now, livePlays(records.plays, detected));
     const state = computePet(pet, workDays, usage, now);
     const d0 = dayStart(now);
     const playing = records.timers.find((t) => t.purpose === 'play' && t.state !== 'done');
@@ -72,10 +78,11 @@ export function PetProvider({ children }: { children: ReactNode }) {
       playing,
       // `usage` already counts the open game timer's live time.
       leftMs: state.today.allowanceMin * MIN - (usage.get(state.today.key)?.playMs ?? 0),
+      detected,
     };
     // `key` stands for pet + workDays (new objects on every settings read).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [records, key, now]);
+  }, [records, key, now, detected]);
 
   // Born the first day the pet is on.
   useEffect(() => {
