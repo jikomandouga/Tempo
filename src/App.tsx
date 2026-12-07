@@ -169,7 +169,7 @@ export default function App() {
       )}
       <header className="topbar">
         <div className="brand">
-          <img src="/icon.svg" alt="" width={24} height={24} />
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={24} height={24} />
           <span>Tempo</span>
         </div>
         <SlidingTabs label="画面" activeKey={view}>
