@@ -3172,6 +3172,198 @@ kbd {
     transform: rotate(4deg);
   }
 }
+/* Work loops in Focus (work.tsx): the whole pet moves, effects play around it. */
+.pet.pet--work-pump .pet__bob {
+  animation: pet-work-pump 0.8s ease-in-out infinite;
+}
+.pet.pet--work-dash .pet__bob {
+  animation: pet-work-dash 0.36s ease-in-out infinite;
+}
+.pet.pet--work-strain .pet__bob {
+  animation: pet-work-strain 0.16s linear infinite;
+}
+.pet.pet--work-spark .pet__bob {
+  animation: pet-work-sway 1.6s ease-in-out infinite;
+}
+.pet.pet--work-fire .pet__bob {
+  animation: pet-work-dash 0.5s ease-in-out infinite;
+}
+.workfx * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.workfx__line {
+  fill: none;
+  stroke: var(--pet-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.workfx__burst {
+  animation: workfx-burst 0.8s ease-out infinite;
+}
+.workfx__speed {
+  opacity: 0.6;
+  animation: workfx-speed 0.54s linear infinite;
+}
+.workfx__dust {
+  fill: var(--pet-lo);
+  stroke: var(--pet-ink);
+  stroke-width: 1;
+  opacity: 0.5;
+  animation: workfx-dust 0.6s ease-out infinite;
+}
+.workfx__sweat--r {
+  animation: workfx-sweat-r 1.35s ease-out infinite;
+}
+.workfx__sweat--l {
+  animation: workfx-sweat-l 1.35s ease-out infinite;
+}
+.workfx__twinkle {
+  animation: workfx-twinkle 1.6s ease-in-out infinite;
+}
+.workfx__flame {
+  transform-origin: 50% 100%;
+  animation: workfx-flame 0.42s ease-in-out infinite alternate;
+}
+.workfx__flame-out {
+  fill: #ff8a3d;
+  opacity: 0.85;
+}
+.workfx__flame-in {
+  fill: #ffd25a;
+}
+@keyframes pet-work-pump {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-5px) scale(0.97, 1.04);
+  }
+  55% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+  75% {
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes pet-work-dash {
+  0%,
+  100% {
+    transform: rotate(6deg) translateY(0);
+  }
+  50% {
+    transform: rotate(6deg) translateY(-3px);
+  }
+}
+@keyframes pet-work-strain {
+  0%,
+  100% {
+    transform: translateX(-0.8px);
+  }
+  50% {
+    transform: translateX(0.8px);
+  }
+}
+@keyframes pet-work-sway {
+  0%,
+  100% {
+    transform: rotate(-3deg) translateY(0);
+  }
+  50% {
+    transform: rotate(3deg) translateY(-2px);
+  }
+}
+@keyframes workfx-burst {
+  0%,
+  20% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes workfx-speed {
+  from {
+    opacity: 0.7;
+    transform: translateX(6px);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@keyframes workfx-dust {
+  from {
+    opacity: 0.6;
+    transform: translate(0, 0) scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-8px, -3px) scale(1.4);
+  }
+}
+@keyframes workfx-sweat-r {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(10px, 6px) rotate(40deg);
+  }
+}
+@keyframes workfx-sweat-l {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-10px, 6px) rotate(-40deg);
+  }
+}
+@keyframes workfx-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1) rotate(20deg);
+  }
+}
+@keyframes workfx-flame {
+  from {
+    transform: scale(0.92, 0.85);
+  }
+  to {
+    transform: scale(1.06, 1.12);
+  }
+}
+/* Reduced motion: the pet stands still in its pose and the effects go away. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .workfx {
+    display: none;
+  }
+}
+:root[data-motion='reduce'] .workfx {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion='full']) .pet * {
     animation: none !important;

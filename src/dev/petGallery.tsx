@@ -1,6 +1,7 @@
 /**
  * Dev-only visual check of every pet stage × mood (DESIGN.md 3.6): open `/pet-gallery.html`
- * (`?theme=dark` for dark, `?kind=girl` or `?kind=tama` for one look, `?skins=1` for the skins). Not part of the build
+ * (`?theme=dark` for dark, `?kind=girl` or `?kind=tama` for one look, `?skins=1` for the skins,
+ * `?work=1` for the moving 「がんばる」 loops of Focus). Not part of the build
  * (only index.html is an entry).
  */
 import { createRoot } from 'react-dom/client';
@@ -8,6 +9,7 @@ import '../design/tokens.css';
 import '../design/app.css';
 import type { PetKind } from '../db/types';
 import { PetSprite } from '../features/pet/PetSprite';
+import { WORK_ANIMS } from '../features/pet/work';
 import { DEFAULT_PET_NAMES, KIND_LABEL, MOOD_LABEL, type Mood, PET_KINDS, SKINS, STAGES } from '../features/pet/pet';
 
 const moods: Mood[] = ['happy', 'good', 'normal', 'sad', 'sick'];
@@ -17,6 +19,26 @@ if (theme) document.documentElement.setAttribute('data-theme', theme);
 const only = params.get('kind');
 const kinds = PET_KINDS.filter((k) => !only || k === only);
 const skins = params.has('skins');
+const work = params.has('work');
+
+function WorkTable({ kind }: { kind: PetKind }) {
+  return (
+    <table style={{ borderCollapse: 'collapse' }}>
+      <tbody>
+        {WORK_ANIMS.map((a) => (
+          <tr key={a}>
+            <th style={{ padding: 4, fontSize: 12, textAlign: 'right' }}>{a}</th>
+            {STAGES.map((st, s) => (
+              <td key={st.name} style={{ padding: 2 }}>
+                <PetSprite kind={kind} stage={s} mood="normal" size={104} pose="focus" work={a} />
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 function SkinTable({ kind }: { kind: PetKind }) {
   return (
@@ -82,7 +104,7 @@ function Gallery() {
           <h2 style={{ fontSize: 14, margin: '4px 0' }}>
             {DEFAULT_PET_NAMES[k]}({KIND_LABEL[k]})
           </h2>
-          {skins ? <SkinTable kind={k} /> : <Table kind={k} />}
+          {work ? <WorkTable kind={k} /> : skins ? <SkinTable kind={k} /> : <Table kind={k} />}
         </section>
       ))}
     </main>

@@ -1,6 +1,7 @@
 /**
  * The pet (DESIGN.md 3.6): an original round creature whose sprout is a pair of clock hands, or an
- * original chibi girl (Girl.tsx). 6 stages (egg → legend) × 5 moods, plus a static 「がんばる」 pose for Focus.
+ * original chibi girl (Girl.tsx). 6 stages (egg → legend) × 5 moods, plus a 「がんばる」 pose for Focus
+ * (still, or moving with one of the work loops in work.tsx).
  * Motion (bob, blink, sway) stops when the user or the system asks for reduced motion (app.css).
  */
 import { useId } from 'react';
@@ -8,6 +9,7 @@ import type { PetKind, PetSkin } from '../../db/types';
 import type { Mood } from './pet';
 import { Girl, GIRL_SCALE, GIRL_SHADOW } from './Girl';
 import { Bow, CX, Drop, EGG, G, r1, Sparkle } from './spriteParts';
+import { type WorkAnim, WorkFxBack, WorkFxFront } from './work';
 
 const RADIUS = [0, 20, 25, 29, 33, 36];
 
@@ -237,8 +239,10 @@ export interface PetSpriteProps {
   stage: number;
   mood: Mood;
   size?: number;
-  /** 'focus': the static 「がんばる」 pose shown while a work timer runs. */
+  /** 'focus': the 「がんばる」 pose shown while a work timer runs. */
   pose?: 'focus';
+  /** With pose 'focus': the pet works hard with this loop instead of standing still (not when sick). */
+  work?: WorkAnim;
   /** The egg shows a crack when it is about to hatch. */
   crack?: boolean;
   /** Accessible name; leave out when the text next to it already says it. */
@@ -246,7 +250,8 @@ export interface PetSpriteProps {
   className?: string;
 }
 
-export function PetSprite({ kind = 'tama', skin = 'default', stage, mood, size = 64, pose, crack = false, label, className = '' }: PetSpriteProps) {
+export function PetSprite({ kind = 'tama', skin = 'default', stage, mood, size = 64, pose, work, crack = false, label, className = '' }: PetSpriteProps) {
+  const anim = pose === 'focus' && mood !== 'sick' ? work : undefined;
   const uid = `pet${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const s = Math.max(0, Math.min(5, Math.round(stage)));
   const r = RADIUS[s] || 24;
@@ -256,7 +261,7 @@ export function PetSprite({ kind = 'tama', skin = 'default', stage, mood, size =
       viewBox="0 0 120 120"
       width={size}
       height={size}
-      className={`pet pet--${kind} pet--s${s} pet--${mood}${skin !== 'default' ? ` pet--skin-${skin}` : ''}${pose ? ' pet--still' : ''} ${className}`.trim()}
+      className={`pet pet--${kind} pet--s${s} pet--${mood}${skin !== 'default' ? ` pet--skin-${skin}` : ''}${anim ? ` pet--work pet--work-${anim}` : pose ? ' pet--still' : ''} ${className}`.trim()}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
@@ -269,6 +274,7 @@ export function PetSprite({ kind = 'tama', skin = 'default', stage, mood, size =
         </radialGradient>
       </defs>
       <ellipse className="pet__shadow" cx={CX} cy={G + 2} rx={r1(shadow)} ry={3.2} />
+      {anim && <WorkFxBack anim={anim} />}
       <g className="pet__bob">
         {s === 0 ? (
           <Egg mood={mood} crack={crack} uid={uid} kind={kind} />
@@ -278,6 +284,7 @@ export function PetSprite({ kind = 'tama', skin = 'default', stage, mood, size =
           <Creature stage={s} mood={mood} focus={pose === 'focus'} uid={uid} />
         )}
       </g>
+      {anim && <WorkFxFront anim={anim} />}
     </svg>
   );
 }

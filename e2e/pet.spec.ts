@@ -170,6 +170,12 @@ test('Focus: the pet keeps you company while working, not while playing', async 
   await page.getByRole('button', { name: '25分', exact: true }).click();
   await page.getByRole('button', { name: /^Focus F/ }).click();
   await expect(page.locator('.focus__pet')).toContainText('ちくたまもいっしょにがんばっています');
+  // It works hard with one of the loops, and another takes over after a while.
+  const sprite = page.locator('.focus__pet svg.pet--work');
+  await expect(sprite).toHaveCount(1);
+  const first = await sprite.getAttribute('class');
+  await page.clock.runFor(46_000);
+  await expect(sprite).not.toHaveAttribute('class', first!);
 
   await page.getByRole('button', { name: 'Today', exact: true }).click();
   await page.getByRole('button', { name: '🎮 ゲーム', exact: true }).click();
