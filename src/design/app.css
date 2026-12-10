@@ -1397,6 +1397,19 @@ kbd {
   color: var(--text);
 }
 
+.note .watch-dl {
+  display: inline-flex;
+  margin: var(--sp-2) 0;
+  text-decoration: none;
+}
+.watch-steps {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.watch-steps li + li {
+  margin-top: 2px;
+}
+
 /* ---------- toasts ---------- */
 .toasts {
   position: fixed;

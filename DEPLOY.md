@@ -14,5 +14,6 @@ PWA をスマホなどにインストールするには、https で配るのが�
 
 ## 3. 注意
 - データは端末ごとに別(同期はしない)。移すときは 設定 → バックアップを保存 / 復元
-- PC のゲーム自動検出(Tempo Watch)は、公開URLの origin を `%APPDATA%\TempoWatch\config.json` の `origins` に足す(例 `"https://<ユーザー名>.github.io"`)。足したら `npm run watch:install` で再起動。ブラウザが「ローカルネットワークへのアクセス」を聞いてきたら許可する
+- PC のゲーム自動検出(Tempo Watch)は、Windows の PC で Tempo を開き、設定「ペットとゲーム時間」の「Tempo Watch をダウンロード」から TempoWatch.exe を落としてダブルクリックするだけ(Node.js は不要。公開URLも自動で許可される)。署名がないので、ブラウザや Windows の警告が出たら「保存」「詳細情報 → 実行」。外すときは `%LOCALAPPDATA%\Programs\TempoWatch\TempoWatch.exe --uninstall`。ブラウザが「ローカルネットワークへのアクセス」を聞いてきたら許可する
+- TempoWatch.exe は push のたびに GitHub Actions の Windows 環境でビルドし、起動・検出・インストール・アンインストールを試してから、main のときだけサイトに一緒に置く(`companion/build-exe.mjs`)
 - スマホには Tempo Watch がないので、自動検出は PC だけ

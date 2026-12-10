@@ -10,6 +10,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      // TempoWatch.exe (served next to the app by CI) must download, not open the app.
+      workbox: { navigateFallbackDenylist: [/\.exe$/] },
       manifest: {
         name: 'Tempo — タイマー&スケジューラ',
         short_name: 'Tempo',

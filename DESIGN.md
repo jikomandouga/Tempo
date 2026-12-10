@@ -201,6 +201,7 @@
 **PCゲームの自動検出(Tempo Watch)**
 
 - Windows の常駐アプリ `companion/`(Node.js、依存なし)。`npm run watch:install` でスタートアップに登録し(ウィンドウは出さない)、`npm run watch:uninstall` で外す。設定の「PC のゲームを自動で検出する」(既定はオフ)をオンにすると使う
+- **配布**:Node.js がなくても入れられるように、`companion/exe.mjs` を Node の単一実行ファイル(SEA)にした `TempoWatch.exe` を、CI(Windows)でビルドしてアプリと同じ場所に置く。設定で Tempo Watch が見つからないとき、Windows ではダウンロードボタンと3つの手順(保存・「詳細情報 → 実行」・完了の確認)を出す(本番ビルドだけ。開発中は npm の方法、Windows 以外は「Windows 用です」)。ダブルクリックで `%LOCALAPPDATA%\Programs\TempoWatch` に自分をコピーし、スタートアップに `--run` で登録して起動する。ダウンロード元の origin はビルド時に埋め込み、config の `origins` に足すほか、起動のたびにも許可する。`--uninstall` で外す(記録は残す)。Service Worker のナビゲーションの代替から `.exe` を外し、ダウンロードがアプリの画面にすり替わらないようにする。CI は push ごとに exe の起動・検出(watch.ps1)・インストール・アンインストールを試し、main のときだけ公開する
 - 検出:5秒ごとに、Steam が記録している「起動中のゲーム」(`RunningAppID`、名前は appmanifest から)と、起動中のプログラムのパスを見る。パスがゲームのフォルダ(Steam ライブラリ・Epic・GOG・`C:\XboxGames`・自分で足したフォルダ)の中なら、そのゲーム。ランチャーやクラッシュ報告などは除く。パスが見えないゲームは exe 名で指定できる(`%APPDATA%\TempoWatch\config.json`)
 - 2回続けて見えたら開始、2回続けて消えたら終了。開始は最初に見えた時刻、終了は最後に見えた時刻。PCのスリープ(60秒以上の空白)をまたいだら、そこで終わりにする
 - 終わったセッションは Tempo Watch の記録(`sessions.jsonl`、30日分)が正。Tempo はそれを `plays` に `id = auto-<セッションID>` で取り込むので、何度・何タブで取り込んでも二重にならない。Tempo を閉じている間に遊んだ分も、次に開いたときに入る。1分未満は取り込まない。ユーザーが消した自動の記録は覚えておき、取り込み直さない(元に戻すと解除)
@@ -440,7 +441,7 @@ src/
     pet/          ペットの計算(pet.ts)、バッジ(badges.ts)、ごほうび(rewards.ts)、ゲームタイマー、カード・ダイアログ・SVG(PetSprite / Girl)
   adapters/       notify, audio, storage, clock
   db/             Dexie スキーマ・マイグレーション
-companion/          Tempo Watch(PCゲームを検出する常駐アプリ。Node.js + PowerShell)
+companion/          Tempo Watch(PCゲームを検出する常駐アプリ。Node.js + PowerShell。exe.mjs + build-exe.mjs で TempoWatch.exe にする)
   design/         トークン, テーマ, 共通コンポーネント
   lib/            時刻, rrule, undo
 ```

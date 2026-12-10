@@ -17,6 +17,15 @@ export function pickWorkAnim(prev?: WorkAnim, rand: () => number = Math.random):
 /** How long one loop stays before the next: 20–45 s. */
 export const workAnimDelay = (rand: () => number = Math.random) => 20_000 + Math.floor(rand() * 25_000);
 
+/** The loop playing now and when it hands over; outlives the sprite, so a remount keeps it. */
+let shared: { anim: WorkAnim; until: number } | null = null;
+
+/** The loop for `now`: the same one until its time is up, then another. */
+export function currentWork(now: number, rand: () => number = Math.random): { anim: WorkAnim; until: number } {
+  if (!shared || now >= shared.until) shared = { anim: pickWorkAnim(shared?.anim, rand), until: now + workAnimDelay(rand) };
+  return shared;
+}
+
 /** Effects drawn behind the pet (flames). */
 export function WorkFxBack({ anim }: { anim: WorkAnim }) {
   if (anim !== 'fire') return null;

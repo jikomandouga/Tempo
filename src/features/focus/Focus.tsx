@@ -10,7 +10,7 @@ import { LabelEdit, LapList, stepInfo, stepTone, TimeEdit, timeText, TimerContro
 import { usePet } from '../pet/usePet';
 import { PetSprite } from '../pet/PetSprite';
 import { isPlay } from '../pet/play';
-import { pickWorkAnim, workAnimDelay } from '../pet/work';
+import { currentWork } from '../pet/work';
 
 /** The pet keeps you company while you work, working hard itself. Not during games or breaks. */
 function FocusPet({ t }: { t: Timer }) {
@@ -19,13 +19,14 @@ function FocusPet({ t }: { t: Timer }) {
   return <WorkingPet pet={pet} />;
 }
 
-/** One work loop at a time; another one (never the same) takes over every 20–45 s. */
+/** One work loop at a time; another one (never the same) takes over every 20–45 s, even across remounts. */
 function WorkingPet({ pet }: { pet: NonNullable<ReturnType<typeof usePet>> }) {
-  const [anim, setAnim] = useState(() => pickWorkAnim());
+  const [work, setWork] = useState(() => currentWork(Date.now()));
   useEffect(() => {
-    const id = window.setTimeout(() => setAnim((a) => pickWorkAnim(a)), workAnimDelay());
+    const id = window.setTimeout(() => setWork(currentWork(Math.max(Date.now(), work.until))), Math.max(0, work.until - Date.now()));
     return () => window.clearTimeout(id);
-  }, [anim]);
+  }, [work]);
+  const anim = work.anim;
   return (
     <p className="focus__pet small muted">
       <PetSprite kind={pet.settings.kind} skin={pet.skin} stage={pet.state.stage} mood={pet.state.mood} pose="focus" work={anim} size={64} />

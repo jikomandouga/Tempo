@@ -1,17 +1,62 @@
 name: Deploy to GitHub Pages
 on:
+  # Every branch builds and tries TempoWatch.exe; only main publishes.
   push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # TempoWatch.exe (companion/exe.mjs): built and tried on Windows, then served next to the app.
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node companion/build-exe.mjs dist-exe
+        env:
+          TEMPO_ORIGIN: https://${{ github.repository_owner }}.github.io
+      - name: Try it (runs, answers Tempo's address, sees the PC through watch.ps1, installs itself)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path dist-exe/TempoWatch.exe
+          "{0:N1} MB" -f ((Get-Item $exe).Length / 1MB)
+          $origin = "https://${{ github.repository_owner }}.github.io".ToLower()
+          $data = Join-Path $env:RUNNER_TEMP tw
+          $p = Start-Process $exe -ArgumentList '--run','--port','47999','--data-dir',$data -PassThru -RedirectStandardOutput "$data.log"
+          Start-Sleep 15
+          $r = Invoke-WebRequest http://127.0.0.1:47999/status -Headers @{ Origin = $origin }
+          $r.Content
+          if ($r.Content -notmatch 'tempo-watch') { throw 'no answer' }
+          Get-Content "$data.log"
+          if (-not (Select-String -Path "$data.log" -Pattern 'game folders')) { throw 'watch.ps1 did not report' }
+          Stop-Process $p
+          cmd /c "`"$exe`" < NUL"
+          Start-Sleep 5
+          $vbs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\TempoWatch.vbs'
+          if (-not (Test-Path $vbs)) { throw 'not in startup' }
+          Get-Content (Join-Path $env:APPDATA 'TempoWatch\config.json')
+          $r = Invoke-WebRequest http://127.0.0.1:47615/status -Headers @{ Origin = $origin }
+          if ($r.Content -notmatch 'tempo-watch') { throw 'installed copy does not answer' }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs\TempoWatch\TempoWatch.exe'
+          cmd /c "`"$installed`" --uninstall < NUL"
+          if (Test-Path $vbs) { throw 'uninstall left startup entry' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tempo-watch-exe
+          path: dist-exe/TempoWatch.exe
+          retention-days: 1
   deploy:
+    needs: exe
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -27,6 +72,10 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+      - uses: actions/download-artifact@v4
+        with:
+          name: tempo-watch-exe
+          path: dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

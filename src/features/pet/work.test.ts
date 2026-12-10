@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickWorkAnim, WORK_ANIMS, workAnimDelay } from './work';
+import { currentWork, pickWorkAnim, WORK_ANIMS, workAnimDelay } from './work';
 
 describe('work loops', () => {
   it('never picks the loop that is playing', () => {
@@ -14,5 +14,13 @@ describe('work loops', () => {
   it('switches after 20 to 45 seconds', () => {
     expect(workAnimDelay(() => 0)).toBe(20_000);
     expect(workAnimDelay(() => 0.999999)).toBeLessThan(45_000);
+  });
+  it('keeps the loop until its time is up (a remounted pet does not pick again), then changes it', () => {
+    const a = currentWork(1_000_000);
+    expect(currentWork(1_000_000 + 1)).toBe(a);
+    expect(currentWork(a.until - 1).anim).toBe(a.anim);
+    const b = currentWork(a.until);
+    expect(b.anim).not.toBe(a.anim);
+    expect(b.until).toBeGreaterThanOrEqual(a.until + 20_000);
   });
 });

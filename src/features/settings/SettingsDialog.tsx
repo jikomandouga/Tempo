@@ -43,10 +43,29 @@ function WatchStatus() {
   return (
     <div className="note small" role="status">
       <p className="warn">⚠ Tempo Watch が見つかりません。</p>
-      <p>
-        この PC に Tempo Watch(ゲームの起動を見守る小さなアプリ)を入れてください。Tempo のフォルダで <code>npm run watch:install</code> を実行すると、Windows の起動時に自動で動きます。外部には何も送りません。
-      </p>
+      <p>この PC に Tempo Watch(ゲームの起動を見守る小さなアプリ)を入れてください。Windows の起動時に自動で動き、外部には何も送りません。</p>
+      <WatchInstall />
     </div>
+  );
+}
+
+/** TempoWatch.exe is built next to the published app (GitHub Pages); a dev server has only the npm way. */
+const WATCH_EXE = import.meta.env.PROD ? `${import.meta.env.BASE_URL}TempoWatch.exe` : null;
+
+function WatchInstall() {
+  if (!WATCH_EXE) return <p>開発中は、Tempo のフォルダで <code>npm run watch:install</code> を実行します。</p>;
+  if (!/Windows/.test(navigator.userAgent)) return <p>Tempo Watch は Windows 用です。Windows の PC でこの画面を開くと、ダウンロードできます。</p>;
+  return (
+    <>
+      <a className="btn btn--primary watch-dl" href={WATCH_EXE} download="TempoWatch.exe">
+        Tempo Watch をダウンロード(Windows)
+      </a>
+      <ol className="watch-steps">
+        <li>ダウンロードした TempoWatch.exe をダブルクリックします(ブラウザに「一般的にダウンロードされていません」と出たら「保存」を選びます)。</li>
+        <li>「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を押します。</li>
+        <li>黒い画面に「✓ Tempo Watch を入れて、起動しました」と出たら完了です。この画面が自動で「つながっています」に変わります。</li>
+      </ol>
+    </>
   );
 }
 

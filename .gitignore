@@ -4,3 +4,4 @@ dev-dist
 *.log
 test-results/
 playwright-report/
+dist-exe
